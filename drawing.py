@@ -9,6 +9,7 @@ from matplotlib.font_manager import FontProperties
 
 import numpy as np
 from ._clipping import clip_curves
+from ._labels import LabelAxes, velocity_label
 from .processes import Process
 from .global_drawing import GLOBAL_DRAWING
 
@@ -94,12 +95,16 @@ class Drawing:
                 "text.latex.preamble": "\n".join([
                     r"\usepackage[T2A]{fontenc}",
                     r"\usepackage[utf8]{inputenc}",
-                    r"\usepackage[russian]{babel}"
+                    r"\usepackage[russian]{babel}",
+                    r"\IfFileExists{tipa.sty}{\usepackage[safe]{tipa}"
+                    r"\DeclareUnicodeCharacter{028B}{\textnormal{"
+                    r"\usefont{T3}{cmr}{m}{it}\textscriptv}}}"
+                    r"{\DeclareUnicodeCharacter{028B}{\ensuremath{v}}}",
                 ])
             })
 
         # Create figure and axes
-        self.fig, self.ax = plt.subplots()
+        self.fig, self.ax = plt.subplots(subplot_kw={'axes_class': LabelAxes})
 
         # Hide standard spines of a figure
         self.ax.spines['top'].set_visible(False)
@@ -372,7 +377,8 @@ class Drawing:
         gap above short glyphs ('t' sinks, 'F' does not). Measuring the ink makes the
         visual gap the same for any label."""
         try:
-            tp = TextPath((0, 0), text, size=fontsize, prop=FontProperties(), usetex=False)
+            tp = TextPath((0, 0), velocity_label(text), size=fontsize,
+                          prop=FontProperties(), usetex=False)
             ext = tp.get_extents()
             if ext.height > 0:
                 return ext.y1

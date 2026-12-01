@@ -19,6 +19,11 @@ The default font is 'STIX Two Text'. To switch to Computer Modern Roman, use
 `d.set_config(font='serif')`, noting that this requires LaTeX to be installed
 on your machine.
 
+Speed labels use the hooked letter ʋ (U+028B). For example, the axis name
+`'$v_x$, м/с'` displays as ʋₓ, м/с. The same notation applies to annotations,
+tick labels and legends. Use `$\mathrm{v}$` for a literal upright v. In LaTeX
+mode, the hooked glyph comes from the TIPA fonts.
+
 To draw the curves, use `processes`: class `Process()` with its subclasses:
 
 - `Linear()`
