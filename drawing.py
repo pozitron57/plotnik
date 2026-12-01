@@ -5,13 +5,22 @@ import matplotlib.pyplot as plt
 from matplotlib import rcParams
 from matplotlib.ticker import ScalarFormatter
 from matplotlib.textpath import TextPath
-from matplotlib.font_manager import FontProperties
+from matplotlib.font_manager import FontProperties, fontManager
 
 import numpy as np
 from ._clipping import clip_curves
 from ._labels import LabelAxes, velocity_label
 from .processes import Process
 from .global_drawing import GLOBAL_DRAWING
+
+
+def _stix_math_font():
+    # Prefer TrueType outlines for Matplotlib's Type 42 PDF embedding.
+    for face in fontManager.ttflist:
+        if face.name == "STIX Two Math" and face.fname.lower().endswith(".ttf"):
+            return FontProperties(fname=face.fname).get_fontconfig_pattern()
+    return "STIX Two Math"
+
 
 class Drawing:
     def __init__(self):
@@ -84,7 +93,7 @@ class Drawing:
                 "text.usetex": False,
                 "mathtext.fontset": "custom",
                 "mathtext.it": "STIX Two Text:italic",
-                "mathtext.rm": "STIX Two Text",
+                "mathtext.rm": _stix_math_font(),
                 "mathtext.sf": "STIX Two Text",
                 "font.sans-serif": "STIX Two Text",
             })
@@ -96,10 +105,13 @@ class Drawing:
                     r"\usepackage[T2A]{fontenc}",
                     r"\usepackage[utf8]{inputenc}",
                     r"\usepackage[russian]{babel}",
-                    r"\IfFileExists{tipa.sty}{\usepackage[safe]{tipa}"
-                    r"\DeclareUnicodeCharacter{028B}{\textnormal{"
-                    r"\usefont{T3}{cmr}{m}{it}\textscriptv}}}"
-                    r"{\DeclareUnicodeCharacter{028B}{\ensuremath{v}}}",
+                    r"\IfFileExists{ls1stix2.fd}{"
+                    r"\DeclareFontEncoding{LS1}{}{}"
+                    r"\DeclareFontSubstitution{LS1}{stix2}{m}{n}"
+                    r"\DeclareSymbolFont{plotnikstix}{LS1}{stix2}{m}{it}"
+                    r'\DeclareMathSymbol{\plotnikvelocity}{\mathord}{plotnikstix}{"76}'
+                    r"}{\newcommand{\plotnikvelocity}{\mathnormal{v}}}",
+                    r"\DeclareUnicodeCharacter{1D463}{\ensuremath{\plotnikvelocity}}",
                 ])
             })
 

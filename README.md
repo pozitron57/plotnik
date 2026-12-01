@@ -19,10 +19,11 @@ The default font is 'STIX Two Text'. To switch to Computer Modern Roman, use
 `d.set_config(font='serif')`, noting that this requires LaTeX to be installed
 on your machine.
 
-Speed labels use the hooked letter ʋ (U+028B). For example, the axis name
-`'$v_x$, м/с'` displays as ʋₓ, м/с. The same notation applies to annotations,
-tick labels and legends. Use `$\mathrm{v}$` for a literal upright v. In LaTeX
-mode, the hooked glyph comes from the TIPA fonts.
+Plotnik draws velocity with the mathematical italic 𝑣 (U+1D463) from
+STIX Two Math. Write `'$v_x$, м/с'` for an indexed axis label or
+`'v, м/с'` for a plain one. Annotations, tick labels and legends also accept
+the older spelling ʋ. Use `$\mathrm{v}$` for a literal upright v.
+Install STIX Two Math for Matplotlib or the `stix2-type1` package for LaTeX.
 
 To draw the curves, use `processes`: class `Process()` with its subclasses:
 
