@@ -1,7 +1,43 @@
-from matplotlib.patches import FancyArrowPatch, ArrowStyle
+from matplotlib.patches import FancyArrowPatch
+from matplotlib.path import Path as _Path
 import numpy as np
-from scipy.interpolate import interp1d
 from .global_drawing import GLOBAL_DRAWING
+
+
+class _ArrowHead:
+    """A FancyArrowPatch style centred along the curve in display coordinates."""
+
+    def __init__(self, pos=0.5, reverse=False, filled=True, head_length=0.6, head_width=0.2):
+        if not 0 <= pos <= 1:
+            raise ValueError("Arrow pos must be between 0 and 1.")
+        self.pos = pos
+        self.reverse = reverse
+        self.filled = filled
+        self.head_length = head_length
+        self.head_width = head_width
+
+    def __call__(self, path, mutation_size, linewidth, aspect_ratio=1):
+        # Matplotlib supplies the transformed path at draw time, after applying
+        # the aspect ratio. Repeated points have no direction of their own.
+        steps = np.diff(path.vertices, axis=0)
+        lengths = np.hypot(*steps.T)
+        segments = np.flatnonzero(np.isfinite(lengths) & (lengths > 0))
+        if not len(segments):
+            return _Path(np.empty((0, 2))), False
+        ends = np.cumsum(lengths[segments])
+        distance = self.pos * ends[-1]
+        i = np.searchsorted(ends, distance)
+        segment = segments[i]
+        unit = steps[segment] / lengths[segment]
+        center = path.vertices[segment + 1] - (ends[i] - distance) * unit
+        if self.reverse:
+            unit = -unit
+        along = unit * mutation_size * self.head_length / 2
+        across = np.array([-unit[1], unit[0]]) * mutation_size * self.head_width
+        corners = [center - along + across, center + along, center - along - across]
+        if self.filled:
+            corners.append(corners[0])
+        return _Path(corners, closed=self.filled), self.filled
 
 
 # Process() is a parent class for
@@ -15,11 +51,10 @@ class Process:
         self.dots_params = {'start': None, 'end': None}
         self.linestyle = '-'
         self.zorder = 1
-        self.linewidth = 2.5
+        self.linewidth = None  # inherit the drawing's process_lw
         self.clip_on = True   # a thick slanted line usually looks better cut at the axes
         self.extra_lines = [] # to store tox(), toy(), tozero() information
-        self.xtick_labels = []
-        self.ytick_labels = []
+        self.tick_labels = {'x': {}, 'y': {}}
         self._add_to_global_drawing()
 
     def _add_to_global_drawing(self):
@@ -41,61 +76,26 @@ class Process:
         self.end = (x, y)
         return self
 
-    def arrow(self, size=None, pos=0.54, color='black', reverse=False,
-              filled=True, zorder=3, head_length=0.6,
-              head_width=0.2):
-        self.arrow_params = {
-            'size': size,
-            'pos': pos,
-            'color': color,
-            'reverse': reverse,
-            'filled': filled,
-            'zorder': zorder,
-            'head_length': head_length,
-            'head_width': head_width
-        }
-        if size is not None:
-            self.arrow_params['size'] = size
+    def arrow(self, size=None, pos=0.5, color='black', reverse=False,
+              filled=True, zorder=3, head_length=0.6, head_width=0.2):
+        self.arrow_params = dict(
+            size=size, color=color, zorder=zorder,
+            arrowstyle=_ArrowHead(pos, reverse, filled, head_length, head_width),
+        )
         return self
 
-    def _add_arrow(self, ax, x_values, y_values):
-        x_values, y_values = interpolate_curve(x_values, y_values)
-        if self.arrow_params:
-            index = int(len(x_values) * self.arrow_params['pos'])
-            x, y = x_values[index], y_values[index]
-            arrow_size = self.arrow_params.get('size')
-            if arrow_size is None:
-                arrow_size = self.config.get('arrow_size', 27)
-
-            # Calculate arrow rotation
-            if index < len(x_values) - 1:
-                dx = x_values[index + 1] - x
-                dy = y_values[index + 1] - y
-            else:
-                dx = x - x_values[index - 1]
-                dy = y - y_values[index - 1]
-
-            # Reverse the arrow
-            if self.arrow_params['reverse']:
-                dx, dy = -dx, -dy
-
-            # Arrow style
-            if self.arrow_params['filled']:
-                style = ArrowStyle('-|>', head_length=self.arrow_params['head_length'],
-                                   head_width=self.arrow_params['head_width'])
-            else:
-                style = ArrowStyle('->', head_length=self.arrow_params['head_length'],
-                                   head_width=self.arrow_params['head_width'])
-
-            # Draw arrow
-            arrow = FancyArrowPatch(
-                (x, y), (x + dx, y + dy),
-                arrowstyle=style,
-                color=self.arrow_params['color'],
-                mutation_scale=arrow_size,
-                zorder=self.arrow_params['zorder']
-            )
-            ax.add_patch(arrow)
+    def _add_arrow(self, ax, config):
+        params = self.arrow_params
+        size = params.get('size')
+        if size is None:
+            size = config['arrow_size']
+        if size:
+            ax.add_patch(FancyArrowPatch(
+                path=_Path(np.column_stack((self.x_values, self.y_values))),
+                arrowstyle=params.get('arrowstyle') or _ArrowHead(),
+                mutation_scale=size, color=params.get('color', 'black'),
+                zorder=params.get('zorder', 3),
+            ))
 
     def col(self, color):
         self.color = color
@@ -119,32 +119,27 @@ class Process:
         return self
     
     def dot(self, pos='end', **kwargs):
-        # clip_on=False by default: a dot sitting exactly on an axis would
-        # otherwise be cut in half by the axes bbox. Pass clip_on=True to clip it.
-        default_params = {'size': 8, 'color': 'black', 'zorder': 5, 'clip_on': False}
-        # Add user specified parameters to default parameters
-        dot_params = {**default_params, **kwargs}
-
-        if pos in ['start', 'end', 'both']:
-            if pos == 'both':
-                self.dots_params['start'] = self.dots_params['end'] = dot_params
-            else:
-                self.dots_params[pos] = dot_params
+        if pos in ('both', 'start'):
+            self.dots_params['start'] = kwargs
+        if pos in ('both', 'end'):
+            self.dots_params['end'] = kwargs
         return self
 
-    def _add_dots(self, ax):
-        for position in ['start', 'end']:
-            if self.dots_params[position]:
-                point = self.start if position == 'start' else self.end
-                # Check that point has 2 coordinates
-                if point and None not in point:
-                    ax.plot(point[0], point[1],
-                            marker=self.dots_params[position].get('marker', 'o'),
-                            markersize=self.dots_params[position].get('size', 6),
-                            color=self.dots_params[position].get('color', 'k'),
-                            zorder=self.dots_params[position].get('zorder', '5'),
-                            clip_on=self.dots_params[position].get('clip_on', False),
-                            )
+    def _add_dots(self, ax, config, linewidth):
+        automatic = (config['dots_all'] and linewidth
+                     and all(params is None for params in self.dots_params.values()))
+        default_size = 8 if config['dot_size'] is None else config['dot_size']
+        for position, params in self.dots_params.items():
+            if params is None and not automatic:
+                continue
+            params = params or {}
+            point = getattr(self, position)
+            if point and None not in point:
+                # A dot centred on an axis should normally be fully visible.
+                ax.plot(*point, marker=params.get('marker', 'o'),
+                        markersize=params.get('size', default_size),
+                        color=params.get('color', 'k'), zorder=params.get('zorder', 5),
+                        clip_on=params.get('clip_on', False))
 
     def calculate_ofst(self, point=None):
         # Check that config is accessible
@@ -154,11 +149,14 @@ class Process:
         xlen = self.config['xlim'][1] - self.config['xlim'][0]
         ylen = self.config['ylim'][1] - self.config['ylim'][0]
 
-        if self.config['center']:
+        if self.config['center'] is not None:
             center_x, center_y = self.config['center']
         else:
-            center_x = self.config['center_x'] if self.config['center_x'] else xlen/2
-            center_y = self.config['center_y'] if self.config['center_y'] else ylen/2
+            center_x, center_y = self.config['center_x'], self.config['center_y']
+            if center_x is None:
+                center_x = sum(self.config['xlim']) / 2
+            if center_y is None:
+                center_y = sum(self.config['ylim']) / 2
         
         # Calculate the offset depending on the point's position
         k = self.config['fontsize'] / 27
@@ -222,19 +220,28 @@ class Process:
             add_label(self.end, self.end_label, ax, config)
 
 
-    # For Bezier().connect() to work
+    def smooth_to(self, x, y, *, tangent='horizontal'):
+        """Continue this curve to (x, y), matching its tangent and line style."""
+        curve = Bezier().connect(self, (x, y), tangent=tangent)
+        curve.linewidth = self.linewidth
+        curve.linestyle = self.linestyle
+        curve.color = self.color
+        curve.zorder = self.zorder
+        curve.clip_on = self.clip_on
+        return curve
+
+    # Endpoint tangents are available even before the first show() or save().
     def tangent_at_end(self):
-        if hasattr(self, 'x_values') and hasattr(self, 'y_values') and len(self.x_values) > 1:
-            # Use the last two points to determine the tangent
-            direction = (self.x_values[-1] - self.x_values[-2], self.y_values[-1] - self.y_values[-2])
-            return direction
-        return None
+        return self._tangent(self.end)
 
     def tangent_at_start(self):
-        if hasattr(self, 'x_values') and hasattr(self, 'y_values') and len(self.x_values) > 1:
-            # Use the first two points to determine the tangent
-            direction = (self.x_values[1] - self.x_values[0], self.y_values[1] - self.y_values[0])
-            return direction
+        return self._tangent(self.start)
+
+    def _tangent(self, point):
+        if hasattr(self, 'x_values') and len(self.x_values) > 1:
+            i = 0 if point is self.start else -2
+            return (self.x_values[i + 1] - self.x_values[i],
+                    self.y_values[i + 1] - self.y_values[i])
         return None
         
 
@@ -250,64 +257,40 @@ class Process:
         self.extra_lines.append(('zero', type, color, ls, lw))
         return self
 
-    def xtick(self, *labels, which=None):
-        # Function to convert a number to a string with a dot replaced by a comma
-        def format_label(value):
-            return f'${str(value).replace(".", "{,}")}$'
-        # If labels are not provided, use the numerical values of the coordinates
-        if not labels:
-            if isinstance(self, State) or which == 'start':
-                self.start_xtick_label = format_label(self.start[0])
-            elif which == 'end' and self.end is not None:
-                self.end_xtick_label = format_label(self.end[0])
-            elif self.end is not None:
-                # Add labels for both points
-                self.start_xtick_label = format_label(self.start[0])
-                self.end_xtick_label = format_label(self.end[0])
+    def _set_ticks(self, axis, labels, which):
+        if which == 'both':
+            which = None
+        if which not in (None, 'start', 'end'):
+            raise ValueError("Use which='start' or which='end'.")
+        ticks = self.tick_labels[axis]
+        if len(labels) == 2:
+            ticks['start'], ticks['end'] = labels
+        elif len(labels) == 1:
+            ticks[which or 'start'] = labels[0]
+        elif not labels:
+            # Resolve automatic labels at render time, when both points are known.
+            positions = (which,) if which else ('start', 'end')
+            for name in positions:
+                ticks[name] = None
         else:
-            if len(labels) == 1:
-                if which == 'end':
-                    self.end_xtick_label = labels[0]
-                else:
-                    self.start_xtick_label = labels[0]
-            elif len(labels) == 2:
-                self.start_xtick_label, self.end_xtick_label = labels
-
+            raise ValueError("Provide at most two tick labels.")
         return self
+
+    def xtick(self, *labels, which=None):
+        return self._set_ticks('x', labels, which)
 
     def ytick(self, *labels, which=None):
-        # Function to convert a number to a string, replacing a dot with a comma
-        def format_label(value):
-            return f'${str(value).replace(".", "{,}")}$'
-        # If labels are not provided, use the numerical values of the coordinates
-        if not labels:
-            if isinstance(self, State) or which == 'start':
-                self.start_ytick_label = format_label(self.start[1])
-            elif which == 'end' and self.end is not None:
-                self.end_ytick_label = format_label(self.end[1])
-            elif self.end is not None:
-                # Adding labels for both points
-                self.start_ytick_label = format_label(self.start[1])
-                self.end_ytick_label = format_label(self.end[1])
-        else:
-            if len(labels) == 1:
-                if which == 'end':
-                    self.end_ytick_label = labels[0]
-                else:
-                    self.start_ytick_label = labels[0]
-            elif len(labels) == 2:
-                self.start_ytick_label, self.end_ytick_label = labels
-
-        return self
+        return self._set_ticks('y', labels, which)
 
     def plot(self, ax, config):
         if hasattr(self, 'x_values') and hasattr(self, 'y_values'):
+            linewidth = config['process_lw'] if self.linewidth is None else self.linewidth
             ax.plot(self.x_values, self.y_values, color=self.color,
-                    linestyle=self.linestyle, linewidth=self.linewidth,
+                    linestyle=self.linestyle, linewidth=linewidth,
                     zorder=self.zorder, clip_on=self.clip_on)
-            if self.arrow_params:
-                self._add_arrow(ax, self.x_values, self.y_values)
-            self._add_dots(ax)
+            if self.arrow_params or (config['arrows_all'] and linewidth):
+                self._add_arrow(ax, config)
+            self._add_dots(ax, config, linewidth)
         # Add labels
         self._add_labels(ax, config)
 
@@ -330,7 +313,7 @@ class State(Process):
         self.start = (x, y)  # For State, there's only a start point (same as the end point)
         return self
 
-    def dot(self, size=6, color='k', clip_on=False):
+    def dot(self, size=None, color='k', clip_on=False):
         self.dot_params = {'size': size, 'color': color, 'clip_on': clip_on}
         self.draw_dot = True
         return self
@@ -343,7 +326,10 @@ class State(Process):
 
         # Drawing the point
         if self.draw_dot:
-            ax.plot(x, y, 'o', markersize=self.dot_params['size'],
+            size = self.dot_params['size']
+            if size is None:
+                size = 6 if config['dot_size'] is None else config['dot_size']
+            ax.plot(x, y, 'o', markersize=size,
                     color=self.dot_params['color'],
                     clip_on=self.dot_params.get('clip_on', False))
 
@@ -356,6 +342,10 @@ class Linear(Process):
     def __init__(self):
         super().__init__()
         self.type = 'linear'
+
+    def _tangent(self, point):
+        return np.subtract(self.end, self.start)
+
     def plot(self, ax, config):
         if self.start and self.end:
             V1, p1 = self.start
@@ -368,6 +358,10 @@ class Iso_t(Process):
     def __init__(self):
         super().__init__()
         self.type = 'iso_t'
+
+    def _tangent(self, point):
+        volume, pressure = point
+        return volume, -pressure
 
     def plot(self, ax, config):
         #if self.start is None:
@@ -409,6 +403,17 @@ class Power(Process):
         self.type = 'power'
         self.power = power
 
+    def _coefficient(self):
+        x1, y1 = self.start
+        x2, y2 = self.end
+        return (y2 - y1) / (x2**self.power - x1**self.power)
+
+    def _tangent(self, point):
+        x, _ = point
+        if x == 0 and self.power < 1:
+            return 0, 1
+        return 1, self._coefficient() * self.power * x**(self.power - 1)
+
     def plot(self, ax, config):
 
         x1, y1 = self.start
@@ -421,7 +426,7 @@ class Power(Process):
 
         # y = kx^n + b
         # Solving the system of equations to find k and b
-        k = (y2 - y1) / (x2**self.power - x1**self.power)
+        k = self._coefficient()
         b = y1 - k * x1**self.power
         self.x_values = np.linspace(x1, x2, 100)
         self.y_values = k * self.x_values**self.power + b
@@ -450,6 +455,10 @@ class Adiabatic(Process):
         super().__init__()
         self.gamma = gamma
         self.type = 'adiabatic'
+
+    def _tangent(self, point):
+        volume, pressure = point
+        return volume, -self.gamma * pressure
 
     def plot(self, ax, config):
         #if self.start is None:
@@ -497,44 +506,78 @@ class Bezier(Process):
         self.y2 = y2
         self.coordinates = []  # List to store the coordinates
 
-    def connect(self, process1, process2):
-        # Store references; intersection is resolved in plot() once both processes are plotted
-        self._connect_process1 = process1
-        self._connect_process2 = process2
-        self.start = process1.end if process1.end else process1.start
-        self.end = process2.start if process2.start else process2.end
+    def connect(self, process1, process2, *, tangent=None):
+        """Join two processes or continue a process to a point with a given tangent."""
+        self.start = process1.end
+        if self.start is None:
+            raise ValueError("The first process needs an end point.")
+        if isinstance(process2, Process):
+            if tangent is not None:
+                raise ValueError("The second process already defines the end tangent.")
+            self.end = process2.start
+            end_tangent = process2.tangent_at_start()
+        else:
+            x, y = process2
+            self.end = (x, y)
+            if tangent == 'horizontal':
+                end_tangent = (1, 0)
+            elif tangent == 'vertical':
+                end_tangent = (0, 1)
+            elif isinstance(tangent, (int, float)):
+                end_tangent = (1, tangent)
+            else:
+                raise ValueError("Specify a 'horizontal' or 'vertical' tangent or a numeric slope.")
+
+        self._set_controls(process1.tangent_at_end(), end_tangent)
+        self._compute_xy()
         return self
 
-    def _find_intersection(self, process1, process2):
-        tangent1 = process1.tangent_at_end()
-        tangent2 = process2.tangent_at_start()
+    def _set_controls(self, start_tangent, end_tangent):
+        # The control point of a quadratic Bezier is the intersection of its
+        # two tangents. Use directions so vertical lines need no special case.
+        if start_tangent is None or end_tangent is None:
+            raise ValueError("Both endpoints need tangents.")
+        directions = np.array([start_tangent, end_tangent], dtype=float)
+        if directions.shape != (2, 2) or not np.isfinite(directions).all():
+            raise ValueError("Both endpoints need finite tangents.")
+        lengths = np.linalg.norm(directions, axis=1)
+        if not lengths.all():
+            raise ValueError("A zero-length process has no tangent.")
+        u, v = directions / lengths[:, None]
+        delta = np.subtract(self.end, self.start)
+        if not np.any(delta):
+            raise ValueError("A smooth continuation needs two distinct endpoints.")
+        axis = 0 if delta[0] else 1
+        det = u[0] * v[1] - u[1] * v[0]
+        if abs(det) > 1e-12:
+            distance = (delta[0] * v[1] - delta[1] * v[0]) / det
+            control = self.start + distance * u
+            fraction = (control[axis] - self.start[axis]) / delta[axis]
+            if (0 <= fraction <= 1 and not np.array_equal(control, self.start)
+                    and not np.array_equal(control, self.end)):
+                self.x, self.y = control
+                self.x1 = self.y1 = self.x2 = self.y2 = None
+                return
 
-        if tangent1 is None or tangent2 is None:
-            return None  # Impossible to calculate the intersection point
+        # Use a cubic when the tangents are parallel, intersect at an endpoint,
+        # or would make the graph double back. Each handle spans at most a
+        # third of the available range in either non-constant coordinate.
+        def handle(direction):
+            active = (direction != 0) & (delta != 0)
+            if not active.any():
+                return direction * np.linalg.norm(delta) / 3
+            ratios = delta[active] / direction[active]
+            return direction * np.copysign(min(abs(ratios)), ratios[0]) / 3
 
-        x1, y1 = process1.end
-        x2, y2 = x1 + tangent1[0], y1 + tangent1[1]
-        x3, y3 = process2.start
-        x4, y4 = x3 + tangent2[0], y3 + tangent2[1]
+        self.x1, self.y1 = self.start + handle(u)
+        self.x2, self.y2 = self.end - handle(v)
 
-        # Calculating the slope coefficients
-        k1 = (y2 - y1) / (x2 - x1)
-        k2 = (y4 - y3) / (x4 - x3)
-
-        # Calculating the intersection points with the Y-axis
-        b1 = y1 - k1 * x1
-        b2 = y3 - k2 * x3
-
-        # Check for parallelism
-        if k1 == k2:
-            # Processes are parallel, need to choose another way of connection
-            return None
-
-        # Find the intersection point of the processes
-        intersection_x = (b2 - b1) / (k1 - k2)
-        intersection_y = k1 * intersection_x + b1
-
-        return intersection_x, intersection_y
+    def _tangent(self, point):
+        if point is self.start:
+            control = (self.x1, self.y1) if self.x1 is not None else (self.x, self.y)
+            return np.subtract(control, self.start)
+        control = (self.x2, self.y2) if self.x2 is not None else (self.x, self.y)
+        return np.subtract(self.end, control)
 
     def _compute_xy(self):
         if not self.start or not self.end:
@@ -556,10 +599,6 @@ class Bezier(Process):
 
     def plot(self, ax, config):
         if self.start and self.end:
-            if hasattr(self, '_connect_process1'):
-                ip = self._find_intersection(self._connect_process1, self._connect_process2)
-                if ip:
-                    self.x, self.y = ip
             self._compute_xy()
             super().plot(ax, config)
 
@@ -598,6 +637,10 @@ class Parabola(Process):
         self.vertex_y = y0
         return self
 
+    def _tangent(self, point):
+        self.calculate_coefficients()
+        return 1, 2 * self.a * point[0] + self.b
+
     def calculate_coefficients(self):
         # Убедитесь, что все точки заданы
         if self.vertex_x is None or self.vertex_y is None or self.start is None or self.end is None:
@@ -628,7 +671,6 @@ class Parabola(Process):
                 ## x2=(-self.b - np.sqrt(self.b**2-4*self.a*self.c)) / (2*self.a)
             #self.end = (x2, y2)
 
-        print(self.a, self.b, self.c)
         if self.start and self.end:
             x1, y1 = self.start
             x2, y2 = self.end
@@ -694,22 +736,9 @@ def common_QT(process1, process2, gamma=5/3):
     y = y2*x2/x
     return x,y 
 
-# Distribute points evenly along the curve for better arrow placement
 def interpolate_curve(x_values, y_values, num_points=100):
-    # Calculate the curve length
-    total_length = np.sum(np.sqrt(np.diff(x_values)**2 + np.diff(y_values)**2))
-    length_along_curve = np.insert(np.cumsum(np.sqrt(np.diff(x_values)**2 + np.diff(y_values)**2)), 0, 0)
-
-    # Limit the maximum distance by the maximum value of the curve length
-    max_length = length_along_curve[-1]
-    distance = np.linspace(0, max_length, num_points)
-
-    # Interpolate x and y as functions of length
-    f_x = interp1d(length_along_curve, x_values, kind='linear', bounds_error=False, fill_value="extrapolate")
-    f_y = interp1d(length_along_curve, y_values, kind='linear', bounds_error=False, fill_value="extrapolate")
-
-    # Calculate new x and y values
-    new_x_values = f_x(distance)
-    new_y_values = f_y(distance)
-
-    return new_x_values, new_y_values
+    """Sample a polyline evenly by distance in data coordinates."""
+    steps = np.hypot(np.diff(x_values), np.diff(y_values))
+    lengths = np.r_[0, np.cumsum(steps)]
+    distance = np.linspace(0, lengths[-1], num_points)
+    return np.interp(distance, lengths, x_values), np.interp(distance, lengths, y_values)

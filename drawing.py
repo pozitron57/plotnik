@@ -2,7 +2,6 @@ import subprocess
 import os
 import shutil
 import matplotlib.pyplot as plt
-from matplotlib import rcParams
 from matplotlib.ticker import ScalarFormatter
 from matplotlib.textpath import TextPath
 from matplotlib.font_manager import FontProperties, fontManager
@@ -10,7 +9,6 @@ from matplotlib.font_manager import FontProperties, fontManager
 import numpy as np
 from ._clipping import clip_curves
 from ._labels import LabelAxes, velocity_label
-from .processes import Process
 from .global_drawing import GLOBAL_DRAWING
 
 
@@ -28,6 +26,10 @@ class Drawing:
         self.config = {'font': 'stix',
                        'fontsize': 34,
                        'lw': 3.2,
+                       'process_lw': 2.5,
+                       'dot_size': None,  # 8 for process endpoints, 6 for State
+                       'dots_all': False,
+                       'arrows_all': False,
                        'aspect': 1,
                        'xlim': [0, 11.2],
                        'ylim': [0, 11.2],
@@ -42,8 +44,6 @@ class Drawing:
                        'zero': True,
                        'zero_x': 0,
                        'zero_ofst': None,
-                       'axes_arrow_width': None,  # Set axes arrows width
-                       'axes_arrow_length': None, # Set axes arrows length
                        'axes_arrow_scale': 0.75,     # Scale axes arrows by a factor
                        'arrow_size': 27,          # Default arrows size for processes
                        'tick_width': None,
@@ -55,8 +55,7 @@ class Drawing:
                        'y_gap_size': 0.05,
                        }
         self.grid_config = {}  # Initialization of grid_config as an empty dictionary.
-        self._xtick_label_texts = []  # text objects from add_xticks(), repositioned in show()
-        self._ytick_label_texts = []  # text objects from add_yticks(), repositioned in show()
+        self._axes_drawn = False
         self.fig = None
         self.ax = None
 
@@ -65,18 +64,16 @@ class Drawing:
         return self
 
     def __exit__(self, exc_type, exc_val, exc_tb):
-        if GLOBAL_DRAWING.drawing is self:
-            GLOBAL_DRAWING.release_drawing()
-        plt.close(self.fig)
+        try:
+            if GLOBAL_DRAWING.drawing is self:
+                GLOBAL_DRAWING.release_drawing(render=exc_type is None)
+        finally:
+            if self.fig is not None:
+                plt.close(self.fig)
 
     def __iadd__(self, process):
         self.add_process(process)
         return self
-
-    ## For global drawing
-    #def initialize_axes(self):
-        ##self.fig, self.ax = plt.subplots()
-        #pass
 
     def update_rcParams(self):
         tick_length = self.config['tick_length'] if self.config['tick_length'] is not None else 6.5
@@ -117,6 +114,7 @@ class Drawing:
 
         # Create figure and axes
         self.fig, self.ax = plt.subplots(subplot_kw={'axes_class': LabelAxes})
+        self._axes_drawn = False
 
         # Hide standard spines of a figure
         self.ax.spines['top'].set_visible(False)
@@ -127,21 +125,20 @@ class Drawing:
         self.ax.spines['bottom'].set_position('zero')
         self.ax.spines['left'].set_position('zero')
 
-        # Remove standard ticks
-        self.ax.set_xticks([])
-        self.ax.set_yticks([])
+        self.ax.set_xticks(self.config.get('xticks', []))
+        self.ax.set_yticks(self.config.get('yticks', []))
         
     def set_config(self, **kwargs):
         self.config.update(kwargs)
         self.update_rcParams()
-        
-        ## Set the axes limits if they have been specified.
-        #if 'xlim' in kwargs:
-            #self.ax.set_xlim(kwargs['xlim'])
-        #if 'ylim' in kwargs:
-            #self.ax.set_ylim(kwargs['ylim'])
 
     def add_process(self, process):
+        if GLOBAL_DRAWING.drawing is self and process in GLOBAL_DRAWING.processes:
+            GLOBAL_DRAWING.release_processes(through=process)
+        else:
+            self._plot_process(process)
+
+    def _plot_process(self, process):
         if self.ax is None:
             raise Exception("Axes not initialized.") 
         process.config = self.config  # Set config for the process
@@ -153,15 +150,14 @@ class Drawing:
         # Plot the process
         process.plot(self.ax, self.config)
 
-        # Add labels
-        if hasattr(process, 'start_ytick_label'):
-            self._add_ytick_label(process.start[1], process.start_ytick_label)
-        if hasattr(process, 'end_ytick_label'):
-            self._add_ytick_label(process.end[1], process.end_ytick_label)
-        if hasattr(process, 'start_xtick_label'):
-            self._add_xtick_label(process.start[0], process.start_xtick_label)
-        if hasattr(process, 'end_xtick_label'):
-            self._add_xtick_label(process.end[0], process.end_xtick_label)
+        for index, axis in enumerate('xy'):
+            ticks = {}
+            for name, label in process.tick_labels[axis].items():
+                point = getattr(process, name)
+                if point is not None:
+                    ticks[point[index]] = label
+            if ticks:
+                self._add_ticks(axis, ticks, ticks.values())
         
         # Add aditional lines (tox, toy, tozero)
         for line_type, line_part, color, ls, lw in process.extra_lines:
@@ -190,7 +186,9 @@ class Drawing:
         if process.end is not None:
             self.last_point = process.end 
 
-    def grid(self, step=None, step_x=None, step_y=None, ls='-', color='#777777', lw=0.9, zorder=-9, Nx=None, Ny=None, x_start=None, x_end=None, y_start=None, y_end=None):
+    def grid(self, step=None, step_x=None, step_y=None, ls='-', color='#777777',
+             lw=0.9, zorder=-9, Nx=None, Ny=None, x_start=None, x_end=None,
+             y_start=None, y_end=None, *, square=False):
         # Ignore step_x и step_y, if 'step' is set
         if step is not None:
             if step_x is not None or step_y is not None:
@@ -203,6 +201,10 @@ class Drawing:
             step_x = default_step
         if step_y is None:
             step_y = default_step
+        if step_x <= 0 or step_y <= 0:
+            raise ValueError("Grid steps must be positive.")
+        if square:
+            self.config['aspect'] = step_x / step_y
         if Nx is not None:
             self.grid_config['Nx'] = Nx
         if Ny is not None:
@@ -260,126 +262,42 @@ class Drawing:
                              color=grid_config['color'], linewidth=grid_config['lw'], 
                              zorder=grid_config['zorder'], clip_on=False)
 
-    def _add_xtick_label(self, x, label):
-        xlen = self.config['xlim'][1] - self.config['xlim'][0]
-        ylen = self.config['ylim'][1] - self.config['ylim'][0]
-        xlabel_ofst = self.config.get('xlabel_ofst', [xlen * 0.02, ylen * 0.14 * self.config['fontsize']/30])
-        if self.config['tick_length'] is not None:
-            tick_length = self.config['tick_length']
-        else: 
-            tick_length = xlabel_ofst[1]*0.2
-        # Add label text
-        self.ax.text(x, -xlabel_ofst[1], label, va='baseline', ha='center', fontsize=self.config['fontsize'])
-        # Draw a tick line
-        self.ax.plot([x, x], [0, -tick_length], color='k',
-                     linestyle='-', linewidth=self.config['lw'] * 0.8, clip_on=False)
+    def _add_ticks(self, axis, positions, names=None, *, direction=None, bbox=None):
+        """Merge with the existing Matplotlib ticks without duplicating shared endpoints."""
+        current = self.ax.xaxis if axis == 'x' else self.ax.yaxis
+        set_ticks = self.ax.set_xticks if axis == 'x' else self.ax.set_yticks
+        positions = list(positions)
+        if names is None:
+            names = [None] * len(positions)
+        if len(names) != len(positions):
+            raise ValueError("Provide one label per tick position.")
+        existing = current.get_majorticklocs()
+        labels = dict(zip(existing, current.get_major_formatter().format_ticks(existing)))
+        for value, name in zip(positions, names):
+            labels[value] = name if name is not None else f'${str(value).replace(".", "{,}")}$'
+        ticks = set_ticks(list(labels), list(labels.values()))
+        if direction in ('in', 'out', 'inout'):
+            self.ax.tick_params(axis=axis, direction=direction)
+        if bbox is not None:
+            # Matplotlib draws each axis as a unit. Keep label backgrounds
+            # above ordinary plot lines, as for standalone ax.text labels.
+            current.set_zorder(max(current.get_zorder(), 3))
+        for pos, tick in zip(labels, ticks):
+            if pos in positions:
+                if direction == 0:
+                    tick.tick1line.set_markersize(0)
+                if bbox is not None:
+                    tick.label1.set_bbox(bbox)
 
-    def _add_ytick_label(self, y_val, label):
-        xlen = self.config['xlim'][1] - self.config['xlim'][0]
-        ylen = self.config['ylim'][1] - self.config['ylim'][0]
-        aspect = self.config['aspect']
-
-        ylabel_ofst = self.config.get('ylabel_ofst', [xlen * 0.05 * aspect, ylen * 0.03])
-        xlabel_ofst = self.config.get('xlabel_ofst', [xlen * 0.02, ylen * 0.14 * self.config['fontsize']/30])
-        if self.config['tick_length'] is not None:
-            tick_length = self.config['tick_length']
-        else: 
-            tick_length = xlabel_ofst[1]*0.2 * aspect
-
-        # Add label text
-        self.ax.text(-ylabel_ofst[0], y_val, label, va='center', ha='right', fontsize=self.config['fontsize'])
-        # Draw a tick line
-        self.ax.plot([-tick_length, 0], [y_val, y_val], color='k',
-                     linestyle='-', linewidth=self.config['lw'] * 0.8,
-                     clip_on=False)
-            
     def add_xticks(self, xticks, names=None, bg=False, bgcolor='white', bgsize=None, direction='out'):
-        ylen = self.config['ylim'][1] - self.config['ylim'][0]
-        xlen = self.config['xlim'][1] - self.config['xlim'][0]
-        xlabel_ofst = self.config.get('xlabel_ofst', [xlen * 0.02, ylen * 0.14 * self.config['fontsize']/30])
-
-        if self.config['tick_length'] is None:
-            tick_length = xlabel_ofst[1]*0.2
-        else:
-            tick_length = self.config['tick_length']
-
-        # If 'names' is set. Example: d.add_xticks([1,2,3], names=['a','b','c']
-        if names is not None and len(names) == len(xticks):
-            label_dict = dict(zip(xticks, names))
-        else:
-            label_dict = {}
-
-        for x in xticks:
-            # Replace value with a corresponding name
-            x_label = label_dict.get(x, x)
-            # Replace . for a comma as a decimal separator
-            if isinstance(x, (int, float)):
-                x_label = f"{x_label}".replace('.', ',')
-            # Оборачиваем метку в LaTeX
-            #x_label = f"${x_label}$"
-
-            if bg:
-                bg_params = {'boxstyle': 'round,pad=0.1', 'facecolor': bgcolor, 'edgecolor': 'none', 'alpha': 1}
-                if bgsize:
-                    bg_params['boxstyle'] = f'round,pad={bgsize}'
-                txt = self.ax.text(x, -xlabel_ofst[1], x_label, va='baseline', ha='center',
-                                   fontsize=self.config['fontsize'], bbox=bg_params)
-            else:
-                txt = self.ax.text(x, -xlabel_ofst[1], x_label, va='baseline', ha='center',
-                                   fontsize=self.config['fontsize'])
-            self._xtick_label_texts.append(txt)
-
-            # Рисование штриха
-            if direction == 'out':
-                end = -tick_length
-            elif direction == 'in':
-                end = tick_length
-            else:
-                end = 0
-
-            self.ax.plot([x, x], [0, end], color='k', linestyle='-', 
-                         linewidth=self.config['lw'] * 0.8, clip_on=False)
-
+        bbox = None
+        if bg:
+            pad = 0.1 if bgsize is None else bgsize
+            bbox = dict(boxstyle=f'round,pad={pad}', facecolor=bgcolor, edgecolor='none')
+        self._add_ticks('x', xticks, names, direction=direction, bbox=bbox)
 
     def add_yticks(self, yticks, names=None, direction='out'):
-        aspect = self.config['aspect']
-        xlen = self.config['xlim'][1] - self.config['xlim'][0]
-        ylen = self.config['ylim'][1] - self.config['ylim'][0]
-        ylabel_ofst = self.config.get('ylabel_ofst', [xlen * 0.05 * aspect, ylen * 0.03])
-        xlabel_ofst = self.config.get('xlabel_ofst', [xlen * 0.02, ylen * 0.14 * self.config['fontsize']/30])
-
-        if self.config['tick_length'] is None:
-            tick_length = xlabel_ofst[1]*0.2
-        else:
-            tick_length = self.config['tick_length']
-
-        # If 'names' is set. Example: d.add_yticks([1,2,3], names=['a','b','c']
-        if names is not None and len(names) == len(yticks):
-            label_dict = dict(zip(yticks, names))
-        else:
-            label_dict = {}
-
-        for y in yticks:
-            # Replace value with a corresponding name
-            y_label = label_dict.get(y, y)
-            # Replace . for a comma as a decimal separator
-            if isinstance(y, (int, float)):
-                y_label = f"{y_label}".replace('.', ',')
-            y_label = f"${y_label}$"
-            _yt = self.ax.text(-ylabel_ofst[0], y, y_label, va='center', ha='right',
-                               fontsize=self.config['fontsize'])
-            self._ytick_label_texts.append(_yt)
-
-            # Draw a tick line
-            if direction == 'out':
-                start = -tick_length*aspect
-            elif direction == 'in':
-                start = tick_length*aspect
-            else:
-                start = 0
-
-            self.ax.plot([start, 0], [y, y], 'k-', clip_on=False, linewidth=self.config['lw'] * 0.8)
-
+        self._add_ticks('y', yticks, names, direction=direction)
 
     @staticmethod
     def _ink_top(text, fontsize):
@@ -398,60 +316,25 @@ class Drawing:
             pass
         return fontsize * 0.7   # cap-height fallback
 
-    def show(self):
+    def _prepare_figure(self):
+        """Finish a drawing for display or export without duplicating its axes."""
         if GLOBAL_DRAWING.drawing is self:
             GLOBAL_DRAWING.release_processes()
+        if not self._axes_drawn:
+            self._draw_axes()
+            self._axes_drawn = True
+        # New curves may have been added since the previous show or save.
+        clip_curves(self.ax, self.config['xlim'], self.config['ylim'])
 
+    def _draw_axes(self):
         xlen = self.config['xlim'][1] - self.config['xlim'][0]
         ylen = self.config['ylim'][1] - self.config['ylim'][0]
         lw = self.config['lw']*0.8
 
-        xlim = self.config.get('xlim', self.ax.get_xlim())
-        ylim = self.config.get('ylim', self.ax.get_ylim())
-
-        self.ax.set_xlim([xlim[0], xlim[1]])
-        self.ax.set_ylim([ylim[0], ylim[1]])
-
-
-        # Set aspect
-        if 'aspect' in self.config:
-            self.ax.set_aspect(self.config['aspect'])
-            aspect = self.config['aspect']
-        else:
-            aspect = 1
-
-        # Draw axes with arrows
-        longer_axis = np.amax([xlen,ylen])
-        k = 1/2
-        axes_arrow_width = self.config.get('axes_arrow_width')
-        axes_arrow_length = self.config.get('axes_arrow_length')
-        if ylen >= xlen:
-            if axes_arrow_width is None:
-                hw_x = longer_axis * 0.03
-                hw_y = longer_axis * 0.03 * aspect
-            else:
-                hw_x = axes_arrow_width
-                hw_y = axes_arrow_width * aspect
-            if axes_arrow_length is None:
-                hl_x = longer_axis * 0.08 * aspect
-                hl_y = longer_axis * 0.08
-            else:
-                hl_x = axes_arrow_length * aspect
-                hl_y = axes_arrow_length
-
-        else:
-            if axes_arrow_width is None:
-                hw_x = longer_axis * 0.03 / aspect * k
-                hw_y = longer_axis * 0.03 * k
-            else:
-                hw_x = axes_arrow_width / aspect * k
-                hw_y = axes_arrow_width * k
-            if axes_arrow_length is None:
-                hl_x = longer_axis * 0.08 * k
-                hl_y = longer_axis * 0.08 / aspect * k
-            else:
-                hl_x = axes_arrow_length * k
-                hl_y = axes_arrow_length / aspect * k
+        xlim, ylim = self.config['xlim'], self.config['ylim']
+        self.ax.set_xlim(xlim)
+        self.ax.set_ylim(ylim)
+        self.ax.set_aspect(self.config['aspect'])
 
         axes_arrow_scale = self.config.get('axes_arrow_scale', 0.75)
         # mutation_scale in pts keeps arrowhead physically consistent across all xlim/aspect values.
@@ -480,11 +363,6 @@ class Drawing:
         _xtick_y = _tr.inverted().transform((_x0d[0], _x0d[1] - _xtick_pts * _pxpt))[1]
         # top edge position for a label hugging the x axis: same gap as ytick labels use
         _xname_pts = _tick_len_pts + plt.rcParams.get('xtick.major.pad', 3.5)
-        _xname_y = _tr.inverted().transform((_x0d[0], _x0d[1] - _xname_pts * _pxpt))[1]
-
-        # Reposition labels drawn by add_xticks() with the now-finalised transform
-        for _t in self._xtick_label_texts:
-            _t.set_y(_xtick_y)
 
         # Does the x axis carry any tick labels? With the default ScalarFormatter the
         # texts appear only at draw time, so tick positions are the best signal; when
@@ -492,11 +370,10 @@ class Drawing:
         _xfmt = self.ax.xaxis.get_major_formatter()
         if isinstance(_xfmt, ScalarFormatter):
             # labels are generated at draw time, so tick positions are what we can check
-            _has_mpl_xtick_labels = bool(len(self.ax.get_xticks()))
+            _has_xtick_labels = bool(len(self.ax.get_xticks()))
         else:
             # labels were set explicitly (possibly to empty strings)
-            _has_mpl_xtick_labels = any(t.get_text().strip() for t in self.ax.get_xticklabels())
-        _has_xtick_labels = _has_mpl_xtick_labels or bool(self._xtick_label_texts)
+            _has_xtick_labels = any(t.get_text().strip() for t in self.ax.get_xticklabels())
 
         # Shared baseline for everything written under the x axis when there is no row
         # of tick labels to join: the gap from the axis is measured on the tallest ink
@@ -514,9 +391,6 @@ class Drawing:
         _ytick_pts = _tick_len_pts + plt.rcParams.get('ytick.major.pad', 3.5)
         _y0d = _tr.transform((0, 0))
         _ytick_x = _tr.inverted().transform((_y0d[0] - _ytick_pts * _pxpt, _y0d[1]))[0]
-
-        for _t in self._ytick_label_texts:
-            _t.set_x(_ytick_x)
 
         # X axis
         draw_xaxis = self.config.get('xaxis', True)
@@ -579,17 +453,12 @@ class Drawing:
                 annotation_clip=False)
        
 
-        # Set labels padding. Used in d.add_xticks() but NOT in d.ax.add_xticks()
-        xlabel_ofst = self.config.get('xlabel_ofst', [xlen * 0.02, ylen * 0.14 * self.config['fontsize']/30])
-        ylabel_ofst = self.config.get('ylabel_ofst', [xlen * 0.05 * aspect, ylen * 0.03])
-
         # Draw grid
         # Essential to do it before xname, yname, otherwise they may be shifted
         if self.config.get('grid', False):
             self._add_grid()
 
-        # yname: right-aligned with ytick labels, bottom edge at the arrow tip (text above).
-        # xname: baseline aligned with xtick labels, left edge at the arrow tip (text to the right).
+        # Align the top of yname and the right edge of xname with their arrow tips.
         # yname_y / xname_x override the arrow-tip anchor to a specific coordinate.
         # yname_ofst / xname_ofst allow fully manual placement via ax.text offset from arrow tip.
         if self.config['yname'] is not None:
@@ -645,28 +514,18 @@ class Drawing:
         if self.config.get('zero', True):
             zero_ofst = self.config.get('zero_ofst', [0.3, 0.3])
 
-            if self.config['zero_ofst'] is None and not _has_mpl_xtick_labels:
+            if self.config['zero_ofst'] is None and not _has_xtick_labels:
                 # No matplotlib tick labels to join: draw the zero as text on the shared
                 # baseline (the tick machinery anchors labels by the top of their box,
                 # which would put the zero lower than the x name).
-                _zero_y = _xtick_y if self._xtick_label_texts else _row_y
-                self.ax.text(-self.config.get('zero_x', 0), _zero_y, '$0$',
+                self.ax.text(-self.config.get('zero_x', 0), _row_y, '$0$',
                              fontsize=self.config['fontsize'], ha='center', va='baseline')
 
             elif self.config['zero_ofst'] is None:
-                # Add zero as a new x tick 
-                current_xticks = list(self.ax.get_xticks())
-                current_xlabels = [tick.get_text() for tick in self.ax.get_xticklabels()]
-                if 0 not in current_xticks:
-                    zero_x = self.config.get('zero_x', 0)
-                    current_xticks.append(-zero_x)
-                    current_xlabels.append("$0$")
-                    self.ax.set_xticks(current_xticks)
-                    self.ax.set_xticklabels(current_xlabels)
-                    # Remove the tick at zero
-                    xticks = self.ax.xaxis.get_major_ticks()
-                    if xticks:
-                        xticks[current_xticks.index(-zero_x)].tick1line.set_markersize(0)
+                current_xticks = self.ax.get_xticks()
+                position = -self.config['zero_x']
+                if 0 not in current_xticks and position not in current_xticks:
+                    self._add_ticks('x', [position], ['$0$'], direction=0)
 
             else:
                 # Use zero_ofst for positioning zero with ax.text()
@@ -674,27 +533,21 @@ class Drawing:
                              fontsize=self.config['fontsize'], ha='right',
                              va='baseline')
 
-        # Use the configured data limits even when a shifted zero tick expands the view.
-        clip_curves(self.ax, xlim, ylim)
-
+    def show(self):
+        self._prepare_figure()
         plt.show()
 
     def save(self, filename, crop=False, **kwargs):
+        self._prepare_figure()
         for ax in self.fig.axes:
             ax.margins(x=0, y=0, tight=True)
             ax.set_facecolor("white")
 
         self.fig.patch.set_facecolor("white")
 
-        self.fig.savefig(
-            filename,
-            bbox_inches="tight",
-            pad_inches=0,
-            facecolor="white",
-            edgecolor="white",
-            transparent=False,
-            **kwargs,
-        )
+        options = dict(bbox_inches="tight", pad_inches=0, facecolor="white",
+                       edgecolor="white", transparent=False)
+        self.fig.savefig(filename, **{**options, **kwargs})
 
         # Trim whitespace using Inkscape if 'crop' is True (SVG only).
         # Removes paths named patch_1, patch_2 (they only add a whitespace margin)
@@ -703,6 +556,7 @@ class Drawing:
             if not str(filename).lower().endswith('.svg'):
                 print("Warning: crop=True works with SVG files only, skipped.")
                 return
+            filename = os.fspath(filename)
             inkscape = shutil.which('inkscape') or '/Applications/Inkscape.app/Contents/MacOS/inkscape'
             if not os.path.exists(inkscape) and shutil.which(inkscape) is None:
                 print("Warning: crop=True requires Inkscape, skipped.")

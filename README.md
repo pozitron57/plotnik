@@ -1,61 +1,99 @@
-`plotnik` is a Python library designed for creating simple graphs using
-matplotlib in Cartesian coordinates, mirroring the style of 'school' graphs
-traditionally used in Russian physics and mathematics education. It was
-developed for convenient drawing of thermodynamic cycles, including nonlinear
-processes, without need to perform calculations.
+# Plotnik
 
-The library is currently usable. The code is poorly designed.
-Full documentation is not available, but you can refer to the examples
-provided below to understand its functionality.
+Plotnik draws school-style Cartesian graphs with Matplotlib. You can describe
+a thermodynamic cycle by its processes, join curves smoothly or draw a grid
+with square cells without working out intermediate points or scale factors.
+The syntax takes inspiration from [SchemDraw](https://github.com/cdelker/schemdraw).
+Much of the original implementation was written with ChatGPT.
 
-The library utilizes syntax inspired by the
-[SchemDraw](https://github.com/cdelker/schemdraw) library.
+## What's new
 
-The code has been mostly written by Chat-GPT.
+- **Smooth curves.** [Example 7](examples/smooth.py) uses `.smooth_to(x, y)` to
+  continue a curve. Both `.smooth_to()` and `Bezier().connect(first, (x, y), tangent=...)`
+  accept `'horizontal'`, `'vertical'` or a numeric slope. See [end tangents](#end-tangents).
+- **Square cells.** `d.grid(square=True)` calculates the aspect ratio from the grid steps.
+- **Drawing defaults.** `d.set_config()` accepts `process_lw`, `dot_size`, `arrow_size`,
+  `dots_all`, `arrows_all`, `xticks` and `yticks`. See [drawing options](#drawing-options).
+- **Arrows and ticks.** `.arrow()` now centres the head by distance on the page.
+  `.xtick()` and `.ytick()` share Matplotlib ticks with `d.add_xticks()` and `d.add_yticks()`.
+- **Velocity labels.** A standalone `v` becomes 𝑣 in STIX Two Math. See [fonts](#fonts).
+- **Export.** `d.save()` works without `d.show()`. Repeated calls and `d += process`
+  no longer duplicate drawing elements. SVG cropping accepts `pathlib.Path`.
+- **Dependencies.** `interpolate_curve()` now uses NumPy. Plotnik no longer requires SciPy.
 
-## Basic usage
+## Getting started
 
-The default font is 'STIX Two Text'. To switch to Computer Modern Roman, use
-`d.set_config(font='serif')`, noting that this requires LaTeX to be installed
-on your machine.
+The checkout itself is the Python package. Run these commands in the directory
+where you want to keep your graph scripts, alongside the `plotnik` folder.
+
+```sh
+python3 -m pip install numpy matplotlib
+git clone https://github.com/pozitron57/plotnik.git
+python3 -m plotnik.examples.smooth
+```
+
+[Example 7](examples/smooth.py) draws a parabola and smoothly levels it off.
+In your own script, start with `with Drawing() as d:` and call `d.set_config()`
+once to create the axes. Each new process automatically joins the previous
+one unless you specify a new start with `.at(x, y)`.
+
+Use `d.show()` to open a window or `d.save('graph.svg')` to export directly.
+You can do both in either order. For an extra crop of an SVG file,
+`d.save('graph.svg', crop=True)` uses Inkscape. PNG and PDF export work
+through Matplotlib.
+
+## Fonts
+
+Install STIX Two Text and STIX Two Math for the default appearance.
+To switch to Computer Modern Roman, use `d.set_config(font='serif')`.
+This requires LaTeX with Russian language support.
 
 Plotnik draws velocity with the mathematical italic 𝑣 (U+1D463) from
 STIX Two Math. Write `'$v_x$, м/с'` for an indexed axis label or
 `'v, м/с'` for a plain one. Annotations, tick labels and legends also accept
 the older spelling ʋ. Use `$\mathrm{v}$` for a literal upright v.
-Install STIX Two Math for Matplotlib or the `stix2-type1` package for LaTeX.
+For the same velocity glyph in LaTeX, install the `stix2-type1` package.
 
-To draw the curves, use `processes`: class `Process()` with its subclasses:
+## Curves and points
 
-- `Linear()`
-  Draw a straight line from .at() to .to().
+| Expression | Result |
+| --- | --- |
+| `Linear().at(1, 2).to(4, 5)` | A line segment. You can also pass a pair to `.to((4, 5))`. |
+| `Power(2).at(0, 0).to(3, 60)` | A curve $y = k x^2 + b$ through both points. Set a different exponent with `Power(n)`. |
+| `Iso_t().at(3, 9).to(6, 'volume')` | An isotherm with constant $pV$. |
+| `Adiabatic(gamma=7/5).at(3, 9).to(4, 'pressure')` | An adiabat with constant $pV^\gamma$. The default exponent is $5/3$. |
+| `Bezier(x=2, y=2).at(1, 1).to(3, 1)` | A quadratic Bézier curve with control point (2, 2). For a cubic curve, supply `x1, y1, x2, y2`. |
+| `State().at(2, 3).dot().label('A')` | A single point with a label. |
 
-- `Power()`
-  Connects initial and final points with the equation y=k*x^n + b
+For `Iso_t` and `Adiabatic`, `.to(value)` sets the final pressure. Use
+`.to(value, 'volume')` to set the final volume. Read the resulting pair as
+`volume, pressure = process.end` immediately, even before rendering.
+For `Power(n)`, passing `.to(value, 'x')` or `.to(value, 'y')` assumes $b = 0$.
 
-- `Adiabatic()`
-  Draw adiabatic process pV^gamma = const for p(V) coordinates.
-  Set the gamma value using `Adiabatic(gamma=7/5)`, with the default being 5/3.
-  
-- `Iso_t()`
-  Isothermal process pV=const in p(V) coordinates.
+Inside a drawing, `d += process` is optional. You can mix Plotnik processes and
+Matplotlib commands such as `d.ax.plot(x, y)` and `d.ax.text(x, y, 'A')`.
 
-- `Bezier(x,y)`
-  Draw quadratic or cubic Bezier curve.
+## Drawing options
 
-      d += Bezier(x=2,y=2).at(1,1).to(3,1)
+Pass these options to `d.set_config()`. Settings on an individual process take
+precedence over the drawing defaults.
 
-  draws quadratic Bezier curve from (1,1) to (3,1) with a single control point
-  at (2,2). Similarly,
+| Option | Effect |
+| --- | --- |
+| `xlim`, `ylim`, `aspect` | Set data limits and the relative scale of a y unit to an x unit. |
+| `xname`, `yname`, `fontsize` | Label the axes. Names align with arrow tips by default. |
+| `xaxis=False`, `yaxis=False` | Hide either axis line and its arrow. Control its name, ticks and origin label separately. |
+| `zero=False`, `zero_x=0.3` | Hide the origin label or shift it to the left by 0.3 data units. |
+| `xticks=[2, 4]`, `yticks=[40, 80]` | Set the tick positions. Use `d.ax.set_xticks(positions, labels)` for custom labels. |
+| `lw=3.2`, `axes_arrow_scale=0.75` | The axis stroke is `0.8 * lw` points. Use `axes_arrow_scale` for the arrowheads. |
+| `process_lw=2.5`, `arrow_size=27`, `dot_size=10` | Set the line width, arrow size and marker size in points. Without `dot_size`, process dots are 8 pt and state dots are 6 pt. |
+| `arrows_all=True`, `dots_all=True` | Add arrows or both endpoint dots to visible processes. An explicit `.dot('end')` selects just the end. |
 
-      d += Bezier(x1=3,y1=7, x2=5,y2=3).at(1,5).to(7,5)
-
-  this code plots a cubic Bezier curve, resembling a sine wave, with two
-  control points at (x1, y1) and (x2, y2). Note that `d +=` is optional.
-
-Additionally, standard matplotlib syntax can be used to add text and lines to
-the plot, for example, `d.ax.plot(x, y)`.
-
+For a square grid, use `d.grid(step_x=0.5, step_y=10, square=True)`. Plotnik
+sets the aspect ratio from the two steps. The optional `x_end` and `y_end`
+stop the grid before the axis tips. Set up the grid and ticks before the first
+`show()` or `save()`. In older scripts, replace the unused `axes_arrow_width`
+and `axes_arrow_length` options with `axes_arrow_scale` to resize axis arrows.
 
 ## Examples
 ### 1. V=const, adiabatic, isothermal
@@ -78,7 +116,6 @@ with Drawing() as d:
         xname='$V$',
         yname='$p$',
         zero_x=0.5,
-        axes_arrow_width=0.23,
     )
 
     A1 = Adiabatic().at(v1,p1).to(v2, 'volume').arrow().dot()
@@ -92,14 +129,8 @@ with Drawing() as d:
 
     Linear().to(v1,p1).arrow().dot().label(3,1)
 
-    d.show()
-    # `crop=True` is only compatible with SVG files and requires the installation of `Inkscape` on your machine.
-    # This feature removes paths named `patch_1` and `patch_2`, which, in my case, do not contain any paths
-    # but add a whitespace margin.
-    # Usage: d.save('filename.svg', crop=True)
-
     d.save('filename.svg')
-
+    d.show()
 ```
 <img width="400" src="https://github.com/pozitron57/plotnik/assets/9392655/04720dfd-a606-4039-86be-5c3a46e6f1b1">
 
@@ -147,16 +178,14 @@ with Drawing() as d:
         center=[5.5, 4.5],
     )
 
-    # When the second argument in the .to() method is 'volume', the function draws a line up to
-    # volume v2 and calculates the required pressure. To retrieve this pressure value, use end_p(process)
+    # Give the final volume and read the calculated pressure from T1.end.
     T1 = Iso_t().at(v1, p1).to(v2, 'volume').dot('both').label(1,2)
     p2 = T1.end[1]
 
     A1 = Adiabatic().to(v3, 'volume')
     p3 = A1.end[1]
 
-    # common_pv calculates the volume (v) and pressure (p) at the intersection of an isothermal process
-    # passing through the start point and an adiabatic process passing through the end point.
+    # Intersect the adiabat through (v1, p1) and the isotherm through (v3, p3).
     v4, p4 = common_pv(v1,p1, v3,p3)
     Iso_t().to(v4, 'volume').dot('both').label(3,4)
 
@@ -185,7 +214,7 @@ with Drawing() as d:
 
     # B.get_point(index) returns a tuple (x, y).
     # Use an asterisk to unpack this tuple into x and y.
-    # The allowed index range is from 0 to 100. 
+    # The 100 samples have indices 0 through 99, including both endpoints.
     State().at(*B.get_point( 4)).dot().label('A')
     State().at(*B.get_point(18)).dot().label('B', dx=0)
     State().at(*B.get_point(48)).dot().label('C')
@@ -195,7 +224,7 @@ with Drawing() as d:
 ```
 <img width="400" src="https://github.com/pozitron57/plotnik/assets/9392655/b08c31dd-6b02-460d-ae2b-830bc6cfa392">
 
-### 5. Power() to create shifted hyperbola y=k/x+b
+### 5. A shifted inverse square root with `Power(-0.5)`
 ```python
 from plotnik import *
 
@@ -215,7 +244,6 @@ with Drawing() as d:
         xname=r'$\rho$',
         xlim=[0,7.5],
         ylim=[0,7.5],
-        axes_arrow_width=0.16,
         zero_x=0.4, # add zero as a xtick label shifted to x=-0.4
         )
 
@@ -262,37 +290,45 @@ with Drawing() as d:
 ```
 <img width="400" src="https://github.com/pozitron57/plotnik/assets/9392655/bcaacd65-30f0-411d-96f7-f1f0989c0fa1">
 
-### 7. Bezier().connect() method
+### 7. A smooth finish with `.smooth_to()` and `Bezier().connect()`
 
-This method is used to create a smooth curve that must pass through the specified point,
-in this case, (3,60).
+Draw a parabola from (0, 0) to (3, 60). Continue with the same tangent,
+then level off at (5, 90). The last point and its tangent determine the
+continuation, so there is no need to calculate a control point or draw a
+hidden line.
 
-``` python
-from plotnik import *
+```python
+from plotnik import Drawing, Power
 
 with Drawing() as d:
     d.set_config(
-        aspect=1/20,
-        yname=r'$\alpha, \%$',
-        yname_y=103,
-        xname=r'$T,10^3 \rm{К}$',
-        xlim=[0,6],
-        ylim=[0,106],
-        zero_ofst=[0.2, 11.8]
+        xname=r'$T,\,10^3$ К', yname=r'$\alpha$, %',
+        xlim=(0, 6.5), ylim=(0, 105),
+        xticks=[2, 4], yticks=[40, 80],
+        zero_x=0.3, process_lw=3,
     )
-
-    P1 = Power(2).at(0,0).to(3,60).lw(3)
-    L1 = Linear().at(5,90).to(6,90).lw(0)  # This process is used solely to complete the Bezier curve with a tangent, hence 'lw=0' is specified.
-    Bezier().connect(P1,L1).lw(3)
-
-    d.ax.set_xticks([2,4])
-    d.ax.set_yticks([40,80])
-        
-    d.grid(step_x=0.5, step_y=10, x_end=5, y_end=90)
-
+    d.grid(step_x=0.5, step_y=10, x_end=5, y_end=90, square=True)
+    Power(2).at(0, 0).to(3, 60).smooth_to(5, 90)
     d.show()
 ```
-<img width="400" src="https://github.com/pozitron57/plotnik/assets/9392655/0ff9d3d2-fc7b-4fcb-8579-59f208db8560">
+<img width="500" src="examples/smooth.svg" alt="The curve rises through (3, 60) and becomes horizontal at (5, 90).">
+
+`.smooth_to()` returns a Bézier segment that inherits the previous line's
+width, colour, style and clipping. You can chain another `.smooth_to()` or
+read its coordinates before displaying the drawing.
+
+#### End tangents
+
+| Argument | Direction at the endpoint |
+| --- | --- |
+| `tangent='horizontal'` | Horizontal, equivalent to `tangent=0`. The default for `.smooth_to()`. |
+| `tangent='vertical'` | Vertical, parallel to the y axis. |
+| `tangent=0.5` or `tangent=-2` | Any finite integer or float gives the slope $dy/dx$ in data units. |
+
+When connecting to a point, specify the tangent explicitly, as in
+`Bezier().connect(first, (5, 90), tangent='horizontal')`. When joining two
+processes, use `Bezier().connect(first, second)` without `tangent`. Plotnik
+matches the end of `first` to the start of `second` using their own tangents.
 
 ### 8. Bezier().get_coordinates()
 When plotting a complex curve as two separate processes (thus requiring two calls to `ax.plot()`),
@@ -312,7 +348,6 @@ with Drawing() as d:
         xlim=[0,4.8],
         aspect=1/4,
         fontsize=18,
-        axes_arrow_width=0.2,
         )
 
     B1 = Bezier(x=1.8,y=2.8).at(1, 10).to(4, 2.5).hide()
@@ -347,7 +382,6 @@ with Drawing() as d:
         yname='$U$', 
         xname='$V$',
         ylim=[0,7.4],
-        axes_arrow_length=1.1,
         center=[10,0],
     )
 
@@ -466,74 +500,44 @@ with Drawing() as d:
 ```
 <img width=450 src=https://github.com/pozitron57/plotnik/assets/9392655/169d68fa-bcef-417d-ba43-a009e3cb907d>
 
-## Some options
-Consider the followig syntax:
+## Process options
 
-`Linear().at().to().arrow().dot().label().toy().tox().tozero().col().lw().ls().zord()`.
+- `.arrow()` centres the arrowhead halfway along the curve as drawn, accounting
+  for unequal axis scales. `pos` ranges from 0 to 1 inclusive. Use
+  `.arrow(pos=0.7, size=22, reverse=True)` to change position, size and
+  direction. `filled=False` draws an open arrow. The previous default was
+  `pos=0.54` and used distances in data coordinates.
+- `.dot()` marks the end. Use `.dot('start')` or `.dot('both')` for other
+  positions. `size`, `color`, `zorder` and
+  [Matplotlib markers](https://matplotlib.org/stable/api/markers_api.html)
+  such as `marker='s'` control the appearance.
+- `.label('A', 'B')` labels both endpoints. A single argument labels the
+  start. `dx`, `dy`, `start_ofst` and `end_ofst` let you adjust positions.
+- `.xtick()` and `.ytick()` label the endpoint coordinates. Use
+  `.xtick('A', 'B')` for named ticks or `.ytick(which='end')` for just one.
+  These merge with `d.add_xticks(...)` and `d.add_yticks(...)` on the same
+  Matplotlib axes. Adding another label at the same coordinate replaces it.
+- `.tox()`, `.toy()` and `.tozero()` draw dashed guides to the horizontal
+  axis, vertical axis and origin, respectively. Use `.tox('end', ls='-')`
+  for a solid guide from the end only.
+- `.col('red')`, `.lw(2)`, `.ls('--')` and `.zord(5)` set the line colour,
+  width, style and drawing order.
+- Curves are clipped to the configured limits. Strokes along a boundary keep
+  their full width. Use `.clip(False)` to extend a curve beyond the limits.
+  Endpoint markers remain whole by default. Use `.dot(clip_on=True)` to clip them.
 
-`.at(x1,y1)`: set starting point. Uses previous process last point if not set.
+## Tests
 
-`.to(x2,y2)`: set end point.
+With STIX Two Text and STIX Two Math installed, run the tests from the
+directory containing the `plotnik` checkout.
 
-`.arrow(size=None, pos=0.54, color='black', reverse=False,
-              filled=True, zorder=3, head_length=0.6,
-              head_width=0.2)`
-
-  - `pos` sets position of the arrow on the line (from 0 to 1).
-  - `reverse=True` rotates the arrow on 180 degrees.
-  - `filled=False` doesn't look well but produces not filled arrow.
-
-`.dot(pos='end', size=8, color='black', zorder=5, marker='o')`
-  - `.dot()` or `.dot('end')` or `.dot(pos='end')` adds only last point;
-  - `.dot('start')` adds only start point;
-  - `.dot('both')` adds two points.
-  - `.dot(size=25)`
-  - `marker` are standart matplotlib markers, see
-    [full list](https://matplotlib.org/stable/api/markers_api.html)
-  - `zorder` can change the order it appears relative to other elements
-    (useful to plot marker above or below grid or process etc.).
-
-`.label()` add 1 or two labels.
-
-`.tox(), .toy(), .tozero()` draw lines to, correspondingly, horizontal axis,
-vertical axis and zero. Default linestyle is dashed line, can be changed like
-`.tox(ls='-')`. By default, draw lines both for start and end of the process.
-Can be changed like `.tox('end')` or `.tox('start')`.
-
-`.col('red')` set color for the line.
-
-`.lw(1)` set linewidth for the process.
-
-`.ls('--')` set linestyle for the process.
-
-`.zord(5)` set zorder for the process.
-
-
+```sh
+MPLBACKEND=Agg python3 -m unittest discover -s plotnik -t .
+```
 
 ## TODO
 
-- Revise the arrow positioning logic to ensure they are accurately centered.
-
-- In the `set_config()` function, add the capability to globally modify arrowsize,
-  dotsize, and lw (line width) for processes.
-
-  Introduce options in the `set_config()` to globally adjust the size of arrows,
-  dots, and line width for processes. For instance,
-  include settings like `dots_all=True`, `dots_size=10` and `arrows_all=True`,
-  `arrows_size=23`.
-
-- Integrate the feature to select different coordinates. For instance, if all
-processes are initially plotted in x, y coordinates, there should be an option
-to view them in transformed coordinates like 1/x, y^2. Example syntax could be:
-`d.transform_coordinates(newx = 1/x, newy = y**2)`.
-
-- Address the issue where `d.save()` generates erroneous results when used without
-a prior call to `d.show()`, ensuring reliable save functionality.
-
-- `.xtick()` and `d.add_xticks()` use different codes for tick positioning.
-
-- make `.xtick()` use matplotlib `ax.set_xticks()` method
-
-- Improve the algorithm for automatic determination of positions and sizes for
-labels, ticks, and arrows.
-
+- Support coordinate transformations such as $(x, y) \mapsto (1/x, y^2)$
+  for an entire drawing, including ticks, labels and guides.
+- Prevent overlaps among point labels, tick labels and arrowheads automatically,
+  especially for short processes and crowded axes.
