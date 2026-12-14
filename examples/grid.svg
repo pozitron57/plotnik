@@ -1,0 +1,137 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="408.65pt" height="448.40767" viewBox="0 0 408.65 336.30575">
+  <defs>
+    <style>
+      *{stroke-linejoin:round;stroke-linecap:butt}
+    </style>
+  </defs>
+  <g id="figure_1">
+    <path id="patch_1" d="M0 336.30575h408.65V0H0z" style="fill:#fff"/>
+    <g id="axes_1">
+      <path id="patch_2" d="M78.236 287.62388H388.7v-266.112H78.236z" style="fill:#fff"/>
+      <path id="line2d_1" d="M142.3 287.62388v-197.12" style="fill:none;stroke:#777;stroke-width:.9;stroke-linecap:square"/>
+      <path id="line2d_2" d="M191.58 287.62388v-197.12" style="fill:none;stroke:#777;stroke-width:.9;stroke-linecap:square"/>
+      <path id="line2d_3" d="M240.86 287.62388v-197.12" style="fill:none;stroke:#777;stroke-width:.9;stroke-linecap:square"/>
+      <path id="line2d_4" d="M290.14 287.62388v-197.12" style="fill:none;stroke:#777;stroke-width:.9;stroke-linecap:square"/>
+      <path id="line2d_5" d="M93.02 238.34388h197.12" style="fill:none;stroke:#777;stroke-width:.9;stroke-linecap:square"/>
+      <path id="line2d_6" d="M93.02 189.06388h197.12" style="fill:none;stroke:#777;stroke-width:.9;stroke-linecap:square"/>
+      <path id="line2d_7" d="M93.02 139.78388h197.12" style="fill:none;stroke:#777;stroke-width:.9;stroke-linecap:square"/>
+      <path id="line2d_8" d="M93.02 90.50388h197.12" style="fill:none;stroke:#777;stroke-width:.9;stroke-linecap:square"/>
+      <g id="matplotlib.axis_1">
+        <g id="xtick_1">
+          <g id="line2d_9">
+            <defs>
+              <path id="m80ab4820ba" d="M0 0v6.5" style="stroke:#000;stroke-width:2"/>
+            </defs>
+            <use xlink:href="#m80ab4820ba" x="142.3" y="287.62387" style="stroke:#000;stroke-width:2"/>
+          </g>
+          <g id="text_1" transform="matrix(.34 0 0 -.34 133.885 321.62575)">
+            <defs>
+              <path id="STIXTwoText-Regular-31" d="M2726 0v179c-588 0-825 115-825 429v3482h-186L474 3738v-212c198 64 524 103 652 103 160 0 212-90 212-314V608c0-320-224-429-826-429V0z" transform="scale(.01563)"/>
+            </defs>
+            <use xlink:href="#STIXTwoText-Regular-31"/>
+          </g>
+        </g>
+        <g id="xtick_2">
+          <use xlink:href="#m80ab4820ba" id="line2d_10" x="191.58" y="287.62387" style="stroke:#000;stroke-width:2"/>
+          <g id="text_2" transform="matrix(.34 0 0 -.34 183.165 321.62575)">
+            <defs>
+              <path id="STIXTwoText-Regular-32" d="m2765 0 205 1024h-186c-147-384-230-518-570-518h-889l-448-20v32l845 800c678 685 1043 1127 1043 1696 0 672-506 1108-1229 1108-621 0-1056-359-1254-980l153-64c237 480 519 628 935 628 492 0 800-308 800-788 0-672-320-1075-954-1728L243 218V0z" transform="scale(.01563)"/>
+            </defs>
+            <use xlink:href="#STIXTwoText-Regular-32"/>
+          </g>
+        </g>
+        <g id="xtick_3">
+          <use xlink:href="#m80ab4820ba" id="line2d_11" x="240.86" y="287.62387" style="stroke:#000;stroke-width:2"/>
+          <g id="text_3" transform="matrix(.34 0 0 -.34 232.445 321.62575)">
+            <defs>
+              <path id="STIXTwoText-Regular-33" d="M1094-83c935 0 1748 448 1748 1325 0 569-429 908-941 1068v20c403 256 691 492 691 934 0 486-378 858-1030 858-525 0-922-295-1159-852l147-83c218 339 455 519 839 519 397 0 653-218 653-596 0-518-455-870-890-870h-122v-243h128c615 0 1159-378 1159-947 0-628-391-813-794-813-326 0-640 313-896 313-166 0-249-147-249-281 0-167 140-352 716-352" transform="scale(.01563)"/>
+            </defs>
+            <use xlink:href="#STIXTwoText-Regular-33"/>
+          </g>
+        </g>
+        <g id="xtick_4">
+          <use xlink:href="#m80ab4820ba" id="line2d_12" x="290.14" y="287.62387" style="stroke:#000;stroke-width:2"/>
+          <g id="text_4" transform="matrix(.34 0 0 -.34 281.725 321.62575)">
+            <defs>
+              <path id="STIXTwoText-Regular-34" d="M2426 0v1011h652v442h-652v2675h-391L83 1414v-403h1773V0zM435 1478l1395 1952h26V1453H435z" transform="scale(.01563)"/>
+            </defs>
+            <use xlink:href="#STIXTwoText-Regular-34"/>
+          </g>
+        </g>
+        <g id="xtick_5">
+          <g id="text_5" transform="matrix(.34 0 0 -.34 69.736 321.62575)">
+            <defs>
+              <path id="STIXTwoMath-Regular-30" d="M2995 2029q0-410-80-788-80-377-250-672-169-294-438-467-269-172-646-172-384 0-653 169-269 170-436 464-166 295-243 679-76 384-76 806 0 608 163 1072t480 726q317 263 778 263 416 0 729-247 314-246 493-710t179-1123m-621-39q0 973-202 1437-201 464-598 464-377 0-582-461-205-460-205-1414 0-928 205-1392t589-464q377 0 585 454 208 455 208 1376" transform="scale(.01563)"/>
+            </defs>
+            <use xlink:href="#STIXTwoMath-Regular-30" transform="translate(0 .79688)"/>
+          </g>
+        </g>
+      </g>
+      <g id="matplotlib.axis_2">
+        <g id="ytick_1">
+          <g id="line2d_14">
+            <defs>
+              <path id="m6994258fd0" d="M0 0h-6.5" style="stroke:#000;stroke-width:2"/>
+            </defs>
+            <use xlink:href="#m6994258fd0" x="93.02" y="189.06387" style="stroke:#000;stroke-width:2"/>
+          </g>
+          <g id="text_6" transform="matrix(.34 0 0 -.34 40.86 201.06481)">
+            <defs>
+              <path id="STIXTwoMath-Regular-2c" d="m448-845-77 160q122 51 243 131 122 80 205 234t83 410Q800 51 704 51q-186 0-269 102-83 103-83 244 0 153 102 265 103 112 295 112 243 0 368-150t125-413q0-269-87-454-86-186-214-301T678-729q-134-71-230-116" transform="scale(.01563)"/>
+              <path id="STIXTwoMath-Regular-31" d="M2726 0H512v179q454 0 640 96t186 333v2707q0 167-45 240-45 74-167 74-96 0-301-26-204-25-351-77v212l1241 352h186V608q0-237 192-333t633-96z" transform="scale(.01563)"/>
+            </defs>
+            <use xlink:href="#STIXTwoMath-Regular-30" transform="translate(0 .79688)"/>
+            <use xlink:href="#STIXTwoMath-Regular-2c" transform="translate(49.49999 .79688)"/>
+            <use xlink:href="#STIXTwoMath-Regular-31" transform="translate(73.99997 .79688)"/>
+          </g>
+        </g>
+        <g id="ytick_2">
+          <use xlink:href="#m6994258fd0" id="line2d_15" x="93.02" y="90.50387" style="stroke:#000;stroke-width:2"/>
+          <g id="text_7" transform="matrix(.34 0 0 -.34 40.86 102.50481)">
+            <defs>
+              <path id="STIXTwoMath-Regular-32" d="M2970 1024 2765 0H243v218l973 972q320 327 531 592 211 266 317 535t106 601q0 359-215 573-214 215-585 215-314 0-535-135-221-134-400-493l-153 64q147 468 467 724t787 256q365 0 640-138t432-384 157-586q0-281-119-541-118-259-352-534-233-275-572-621L877 518v-32l448 20h889q256 0 358 115 103 115 212 403z" transform="scale(.01563)"/>
+            </defs>
+            <use xlink:href="#STIXTwoMath-Regular-30" transform="translate(0 .59375)"/>
+            <use xlink:href="#STIXTwoMath-Regular-2c" transform="translate(49.49999 .59375)"/>
+            <use xlink:href="#STIXTwoMath-Regular-32" transform="translate(73.99997 .59375)"/>
+          </g>
+        </g>
+      </g>
+      <path id="line2d_16" d="m93.02 287.62388 98.56-197.12 98.56 197.12" clip-path="url(#p96d4e4e7d9)" style="fill:none;stroke:#000;stroke-width:2.5;stroke-linecap:square"/>
+      <g id="patch_3">
+        <path d="M93.02 287.62388h304.9835" style="fill:none;stroke:#000;stroke-width:2.56;stroke-linecap:round"/>
+        <path d="m385.2535 282.52387 12.75 5.1-12.75 5.1z" style="stroke:#000;stroke-width:2.56;stroke-linecap:round"/>
+      </g>
+      <g id="patch_4">
+        <path d="M93.02 287.62388V12.20837" style="fill:none;stroke:#000;stroke-width:2.56;stroke-linecap:round"/>
+        <path d="m87.92 24.95838 5.1-12.75 5.1 12.75z" style="stroke:#000;stroke-width:2.56;stroke-linecap:round"/>
+      </g>
+      <g id="text_8" transform="matrix(.34 0 0 -.34 7.2 31.20188)">
+        <defs>
+          <path id="STIXTwoText-Italic-42" d="M1760 0c1005 0 1798 467 1798 1325 0 537-416 806-915 877v32c608 140 1120 454 1120 1145 0 461-307 826-1389 826H755l-38-192c473 0 595-71 486-583L659 800C550 269 442 192-45 192L-83 0zm-243 230c-160 0-243 7-391 20l365 1811h378c537 0 1030-167 1030-755 0-948-800-1076-1382-1076m25 2087 333 1625c135 13 192 20 320 20 717 0 935-282 935-628 0-633-333-1017-1216-1017z" transform="scale(.01563)"/>
+          <path id="STIXTwoText-Regular-2c" d="M448-845c256 115 794 333 794 1056 0 352-173 563-493 563-256 0-397-172-397-377 0-186 102-346 352-346 70 0 128 13 198 39 0-519-294-672-531-775z" transform="scale(.01563)"/>
+          <path id="STIXTwoText-Regular-422" d="M2861 0v192c-551 0-634 64-634 646v3079h403c711 0 788-167 928-864h199l-51 1152H166L96 3053h198c135 697 224 864 928 864h410V838c0-582-90-646-627-646V0z" transform="scale(.01563)"/>
+          <path id="STIXTwoText-Regular-43b" d="M397-58c352 0 563 212 729 589 263 583 391 1485 436 2253h787V506c0-269-83-327-448-327V0h1427v179c-365 0-442 64-442 333v2003c0 275 96 327 448 327v185H736v-185c403 0 518-20 518-340 0-371-140-1312-352-1785-89-205-185-243-300-243-135 0-218 128-416 128C58 602-70 499-70 314c0-212 172-372 467-372" transform="scale(.01563)"/>
+        </defs>
+        <use xlink:href="#STIXTwoText-Italic-42" transform="translate(0 .29688)"/>
+        <use xlink:href="#STIXTwoText-Regular-2c" transform="translate(59.29999 .29688)"/>
+        <use xlink:href="#STIXTwoText-Regular-422" transform="translate(107.29996 .29688)"/>
+        <use xlink:href="#STIXTwoText-Regular-43b" transform="translate(167.59994 .29688)"/>
+      </g>
+      <g id="text_9" transform="matrix(.34 0 0 -.34 359.63 321.42388)">
+        <defs>
+          <path id="STIXTwoText-Italic-74" d="M736-58c506 0 774 474 960 724l-128 96c-224-288-358-384-544-384-90 0-109 64-109 134 0 109 45 320 45 320l390 1907h634l51 250h-633l166 806h-192c-320-557-480-710-890-921l-25-135h365L390 646c-12-64-44-256-44-364C346 83 467-58 736-58" transform="scale(.01563)"/>
+          <path id="STIXTwoText-Regular-441" d="M2611 947c-288-371-505-531-921-531-660 0-973 550-973 1331 0 736 313 1120 832 1120 550 0 339-729 813-729 179 0 268 102 268 288 0 371-371 678-972 678-922 0-1447-653-1447-1658C211 557 691-64 1491-64c685 0 999 403 1242 922z" transform="scale(.01563)"/>
+        </defs>
+        <use xlink:href="#STIXTwoText-Italic-74" transform="translate(0 .70313)"/>
+        <use xlink:href="#STIXTwoText-Regular-2c" transform="translate(29.79999 .70313)"/>
+        <use xlink:href="#STIXTwoText-Regular-441" transform="translate(77.79996 .70313)"/>
+      </g>
+    </g>
+  </g>
+  <defs>
+    <clipPath id="p96d4e4e7d9">
+      <path d="M93.02 21.51187H388.7v266.112H93.02z"/>
+    </clipPath>
+  </defs>
+</svg>

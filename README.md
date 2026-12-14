@@ -1,82 +1,426 @@
 # Plotnik
 
-Plotnik draws school-style Cartesian graphs with Matplotlib. You can describe
-a thermodynamic cycle by its processes, join curves smoothly or draw a grid
-with square cells without working out intermediate points or scale factors.
-The syntax takes inspiration from [SchemDraw](https://github.com/cdelker/schemdraw).
-Much of the original implementation was written with ChatGPT.
+Plotnik helps you draw physics and maths graphs in a consistent textbook
+style, with as little Python code and manual calculation as possible.
 
-## What's new
+## 1. Draw a pressure–volume cycle
 
-- **Smooth curves.** [Example 7](examples/smooth.py) uses `.smooth_to(x, y)` to
-  continue a curve. Both `.smooth_to()` and `Bezier().connect(first, (x, y), tangent=...)`
-  accept `'horizontal'`, `'vertical'` or a numeric slope. See [end tangents](#end-tangents).
-- **Square cells.** `d.grid(square=True)` calculates the aspect ratio from the grid steps.
-- **Drawing defaults.** `d.set_config()` accepts `process_lw`, `dot_size`, `arrow_size`,
-  `dots_all`, `arrows_all`, `xticks` and `yticks`. See [drawing options](#drawing-options).
-- **Arrows and ticks.** `.arrow()` now centres the head by distance on the page.
-  `.xtick()` and `.ytick()` share Matplotlib ticks with `d.add_xticks()` and `d.add_yticks()`.
-- **Velocity labels.** A standalone `v` becomes 𝑣 in STIX Two Math. See [fonts](#fonts).
-- **Export.** `d.save()` works without `d.show()`. Repeated calls and `d += process`
-  no longer duplicate drawing elements. SVG cropping accepts `pathlib.Path`.
-- **Dependencies.** `interpolate_curve()` now uses NumPy. Plotnik no longer requires SciPy.
+<img src="examples/cycle.svg" width="300" alt="Pressure versus volume. The gas expands from 1 to 2, returns to its initial volume at 3 and heats up at constant volume back to 1.">
+
+```python
+import plotnik as pl
+
+with pl.Drawing() as d:
+    d.set_config(xname='$V$', yname='$p$', arrows_all=True, dots_all=True)
+    pl.Adiabatic().at(3, 9).to(8, 'volume').label(1)
+    pl.Iso_t().to(3, 'volume').label(2)
+    pl.Linear().to(3, 9).label(3)
+    d.show()
+```
+
+Each process takes one line. The gas starts at volume 3 and pressure 9,
+expands adiabatically to volume 8, then returns to volume 3 at constant
+temperature. Plotnik calculates the pressures at points 2 and 3. The
+vertical line closes the cycle.
+
+Try changing `.to(8, 'volume')` to `.to(6, 'volume')`. Both curves and the
+vertical line adjust together.
 
 ## Getting started
 
-The checkout itself is the Python package. Run these commands in the directory
-where you want to keep your graph scripts, alongside the `plotnik` folder.
+Run these commands in the directory where you keep your graph scripts.
+The last command opens [the cycle above](examples/cycle.py).
 
 ```sh
 python3 -m pip install numpy matplotlib
 git clone https://github.com/pozitron57/plotnik.git
-python3 -m plotnik.examples.smooth
+python3 -m plotnik.examples.cycle
 ```
 
-[Example 7](examples/smooth.py) draws a parabola and smoothly levels it off.
-In your own script, start with `with Drawing() as d:` and call `d.set_config()`
-once to create the axes. Each new process automatically joins the previous
-one unless you specify a new start with `.at(x, y)`.
+Save your own script next to the `plotnik` folder. To match the lettering in
+the examples, install [STIX Two Text and STIX Two Math](#fonts).
 
-Use `d.show()` to open a window or `d.save('graph.svg')` to export directly.
-You can do both in either order. For an extra crop of an SVG file,
-`d.save('graph.svg', crop=True)` uses Inkscape. PNG and PDF export work
-through Matplotlib.
+### Make your own graph
 
-## Fonts
+1. Inside `with pl.Drawing() as d:`, call [`d.set_config()`](#drawing-options)
+   once to create the axes and choose their labels and limits.
+2. Pick a [curve](#curves-and-points). Give its starting point with `.at(x, y)`
+   and its destination with `.to(...)`. Each new curve starts where the previous
+   one ends. Use `.at()` again to start elsewhere.
+3. Add [labels and arrows](#process-options). Use `.label(1, 2)` to name both
+   ends or `.label(1)` to name just the start. Set `arrows_all=True` and
+   `dots_all=True` once for the whole drawing.
+4. Use `d.show()` for a preview or `d.save('cycle.svg')` to
+   [export the drawing](#export) directly.
 
-Install STIX Two Text and STIX Two Math for the default appearance.
-To switch to Computer Modern Roman, use `d.set_config(font='serif')`.
-This requires LaTeX with Russian language support.
+The examples use `import plotnik as pl` for brevity. With `import plotnik`,
+write `plotnik.Drawing()` and `plotnik.Linear()`. To keep `Drawing()` and
+`Linear()` without a prefix, use `from plotnik import Drawing, Linear`.
 
-Plotnik draws velocity with the mathematical italic 𝑣 (U+1D463) from
-STIX Two Math. Write `'$v_x$, м/с'` for an indexed axis label or
-`'v, м/с'` for a plain one. Annotations, tick labels and legends also accept
-the older spelling ʋ. Use `$\mathrm{v}$` for a literal upright v.
-For the same velocity glyph in LaTeX, install the `stix2-type1` package.
+## Examples
+
+- **Gas processes** · [Pressure–volume cycle](#1-draw-a-pressurevolume-cycle) · [Carnot cycle](#3-close-a-carnot-cycle) · [Two isobars and two adiabats](#6-join-two-isobars-with-adiabats) · [Tangent isotherm](#12-draw-an-isotherm-tangent-to-a-line)
+- **Curves** · [Points on a Bézier curve](#4-mark-points-on-a-bézier-curve) · [Inverse square root](#5-fit-an-inverse-square-root-to-two-points) · [Smooth finish](#7-make-a-curve-level-off) · [One continuous stroke](#8-draw-two-segments-in-one-stroke)
+- **Axes and labels** · [Graph paper](#2-draw-a-line-on-graph-paper) · [Symbolic ticks](#9-label-a-calculated-coordinate) · [Label positions](#10-move-labels-and-arrows) · [Square cells](#11-draw-a-square-grid-for-measured-data)
+
+### 2. Draw a line on graph paper
+
+Set the axis limits, join two points and add a unit grid with `d.grid()`.
+
+<img src="examples/line.svg" width="380" alt="Line with an arrow from (3, 2) to (6, 4) on a square grid.">
+
+<details>
+<summary>Show Python code</summary>
+
+```python
+import plotnik as pl
+
+with pl.Drawing() as d:
+    d.set_config(xname='$V$', yname='$U$', xlim=(0, 8), ylim=(0, 6))
+    pl.Linear().at(3, 2).to(6, 4).arrow().dot('both').label(1, 2)
+    d.grid(y_end=5)
+    d.show()
+```
+
+</details>
+
+### 3. Close a Carnot cycle
+
+Given the first three states, `pl.common_pv()` finds the fourth where an
+adiabat through point 1 meets an isotherm through point 3.
+
+<img src="examples/carnot.svg" width="390" alt="Two isotherms and two adiabats form a cycle. A curve between states 2 and 4 divides the area into two parts.">
+
+<details>
+<summary>Show Python code</summary>
+
+```python
+import plotnik as pl
+
+with pl.Drawing() as d:
+    d.set_config(
+        xname='$V$', yname='$p$', xlim=(0, 11), aspect=0.7,
+        fontsize=30, center=(5.5, 4.5), dots_all=True,
+    )
+    hot = pl.Iso_t().at(3, 10).to(6, 'volume').label(1, 2)
+    expansion = pl.Adiabatic().to(10, 'volume')
+    v4, p4 = pl.common_pv(*hot.start, *expansion.end)
+    pl.Iso_t().to(v4, 'volume').label(3, 4)
+    pl.Adiabatic().to(3, 'volume')
+
+    # Divide the cycle into two regions.
+    pl.Power(15).at(*hot.end).to(v4, p4)
+    d.ax.text(4.75, 4.8, '$A_1$', fontsize=24)
+    d.ax.text(5.65, 3.9, '$A_2$', fontsize=24)
+    d.show()
+```
+
+</details>
+
+### 4. Mark points on a Bézier curve
+
+Pick any of the 100 samples along the curve with `.get_point(i)`. Index 0 is
+the start and 99 is the end. The `*` passes the returned pair to `.at(x, y)`.
+
+<img src="examples/bezier.svg" width="320" alt="Position versus time with four points A, B, C and D marked on a cubic Bézier curve.">
+
+<details>
+<summary>Show Python code</summary>
+
+```python
+import plotnik as pl
+
+with pl.Drawing() as d:
+    d.set_config(xname='$t$', yname='$x$', xlim=(0, 12), center_x=5)
+    curve = pl.Bezier(x1=5, y1=15, x2=6.8, y2=-4).at(1, 7).to(11, 3)
+    pl.State().at(*curve.get_point(4)).dot().label('A')
+    pl.State().at(*curve.get_point(18)).dot().label('B', dx=0)
+    pl.State().at(*curve.get_point(48)).dot().label('C')
+    pl.State().at(*curve.get_point(91)).dot().label('D')
+    d.show()
+```
+
+</details>
+
+### 5. Fit an inverse square root to two points
+
+Give `pl.Power(-0.5)` both endpoints. Plotnik finds the scale and vertical
+shift for the curve from 2 to 3.
+
+<img src="examples/inverse.svg" width="330" alt="Pressure versus density cycle with a curved return from point 2 to point 3 and guides to both axes.">
+
+<details>
+<summary>Show Python code</summary>
+
+```python
+import plotnik as pl
+
+with pl.Drawing() as d:
+    d.set_config(
+        xname=r'$\rho$', yname='$p$', xlim=(0, 7.5), ylim=(0, 7.5),
+        fontsize=31, zero_x=0.4, arrows_all=True, dots_all=True,
+    )
+    base = pl.Linear().at(3, 2).to(6, 2).label(1, 2, dy=-0.65)
+    base.tox().xtick(r'$\rho_0$', r'$2\rho_0$')
+    pl.Power(-0.5).to(3, 6)
+    pl.Linear().to(base.start).label(3).toy().ytick('$3p_0$', '$p_0$')
+    d.show()
+```
+
+</details>
+
+### 6. Join two isobars with adiabats
+
+Specify the lower pressure just once. The two adiabats give you the endpoints
+of the lower isobar. Reverse the left arrow to show the direction of the cycle.
+
+<img src="examples/isobars.svg" width="320" alt="Two horizontal isobars joined by curved adiabats. Arrows trace a clockwise cycle.">
+
+<details>
+<summary>Show Python code</summary>
+
+```python
+import plotnik as pl
+
+low = 3
+
+with pl.Drawing() as d:
+    d.set_config(
+        xname='$V$', yname='$p$', ylim=(0, 10.7), center_x=4,
+        fontsize=28, arrows_all=True, dots_all=True, arrow_size=22,
+    )
+    top = pl.Linear().at(2, 8).to(5, 8).label(1, 2)
+    right = pl.Adiabatic().to(low, 'pressure')
+    left = pl.Adiabatic().at(*top.start).to(low, 'pressure').arrow(reverse=True)
+    pl.Linear().at(*right.end).to(left.end).label(3, 4, dy=-0.8)
+    d.show()
+```
+
+</details>
+
+### 7. Make a curve level off
+
+Draw a parabola to (3, 60), then call `.smooth_to(5, 90)`. Plotnik matches
+the slope at the join and makes the curve horizontal at the final point.
+It calculates the Bézier control points for you.
+
+<img src="examples/smooth.svg" width="410" alt="The curve rises through (3, 60) and becomes horizontal at (5, 90) on a square grid.">
+
+```python
+import plotnik as pl
+
+with pl.Drawing() as d:
+    d.set_config(
+        xname=r'$T,\,10^3$ К', yname=r'$\alpha$, %',
+        xlim=(0, 6.5), ylim=(0, 105),
+        xticks=[2, 4], yticks=[40, 80],
+        zero_x=0.3, process_lw=3,
+    )
+    d.grid(step_x=0.5, step_y=10, x_end=5, y_end=90, square=True)
+    pl.Power(2).at(0, 0).to(3, 60).smooth_to(5, 90)
+    d.show()
+```
+
+[Run this example](examples/smooth.py) with `python3 -m plotnik.examples.smooth`.
+You can also finish vertically or at a [slope of your choice](#end-tangents).
+
+### 8. Draw two segments in one stroke
+
+For a thick continuous line, use `.hide()` to calculate a Bézier curve and
+`.get_coordinates()` to pass its points to Matplotlib together with the
+straight segment.
+
+<img src="examples/stroke.svg" width="490" alt="A horizontal segment at 10 continues into a decreasing curve on a grid.">
+
+<details>
+<summary>Show Python code</summary>
+
+```python
+import plotnik as pl
+
+with pl.Drawing() as d:
+    d.set_config(
+        xname=r'$\rho,\rm{г}/\rm{см}^3$', yname=r'$V_{\rm погр},\rm{см}^3$',
+        xlim=(0, 5), ylim=(0, 12), fontsize=18,
+        yticks=range(1, 11), tick_length=0,
+    )
+    curve = pl.Bezier(x=1.8, y=2.8).at(1, 10).to(4, 2.5).hide()
+    x, y = curve.get_coordinates()
+    d.ax.plot([0, *x], [10, *y], color='black', lw=2.5)
+    d.add_xticks([0.5, 1, 1.5, 2, 2.5, 3, 3.5, 4])
+    d.grid(step_x=0.25, step_y=1, x_end=4, y_end=10, square=True)
+    d.show()
+```
+
+</details>
+
+### 9. Label a calculated coordinate
+
+Specify only the final volume. `pl.Power(2)` calculates the corresponding
+value of $U$ and `.ytick()` puts the label $U_2$ at that height.
+
+<img src="examples/ticks.svg" width="395" alt="A parabola between two states, with dashed guides to symbolic tick labels and a dashed continuation to the origin.">
+
+<details>
+<summary>Show Python code</summary>
+
+```python
+import plotnik as pl
+
+with pl.Drawing() as d:
+    d.set_config(xname='$V$', yname='$U$', ylim=(0, 7.4), center=(10, 0), fontsize=31)
+    curve = pl.Power(2).at(8, 6).to(3.5, 'x').arrow().dot('both').label(1, 2)
+    curve.tox().xtick('$V_1$', '$V_2$')
+    curve.toy().ytick('$U_1$', '$U_2$')
+    pl.Power(2).to(0, 0).ls('--')
+    d.show()
+```
+
+</details>
+
+### 10. Move labels and arrows
+
+Move the labels at the two ends of a line independently. On the last
+segment, `.arrow(pos=0.7)` places the arrow 70% of the way along the line.
+
+<img src="examples/labels.svg" width="400" alt="Volume versus temperature in three stages, with four numbered states and dashed guides to the temperature axis.">
+
+<details>
+<summary>Show Python code</summary>
+
+```python
+import plotnik as pl
+
+with pl.Drawing() as d:
+    d.set_config(
+        xname='$T$', yname='$V$', xlim=(0, 10), ylim=(0, 7),
+        zero_x=0.5, arrows_all=True, dots_all=True,
+    )
+    first = pl.Linear().at(4, 2).to(2, 2).tox()
+    first.label(1, 2, start_ofst=(0.5, 0.2), end_ofst=(-0.8, 0.2))
+    first.xtick('$2T_0$', '$T_0$')
+    pl.Linear().to(6, 6).tozero('start')
+    last = pl.Linear().to(8, 6).arrow(pos=0.7).tox()
+    last.label(3, 4, start_dx=-0.5).xtick('$3T_0$', '$4T_0$')
+    d.show()
+```
+
+</details>
+
+### 11. Draw a square grid for measured data
+
+Plot the samples with `d.ax.plot()`. Choose the grid step on each axis and
+let `square=True` set the scale so each cell is square.
+
+<img src="examples/grid.svg" width="390" alt="Magnetic field strength rises from zero to 0.2 at time 2 and returns to zero at time 4.">
+
+<details>
+<summary>Show Python code</summary>
+
+```python
+import plotnik as pl
+
+with pl.Drawing() as d:
+    d.set_config(
+        xname='$t$, с', yname='$B$, Тл', xlim=(0, 6), ylim=(0, 0.27),
+        xticks=[1, 2, 3, 4], zero_x=0.3,
+    )
+    d.ax.plot([0, 2, 4], [0, 0.2, 0], color='black', lw=2.5)
+    d.add_yticks([0.1, 0.2])
+    d.grid(step_x=1, step_y=0.05, x_end=4, y_end=0.2, square=True)
+    d.show()
+```
+
+</details>
+
+### 12. Draw an isotherm tangent to a line
+
+Along the line $p = aV + b$, the product $pV$ reaches its maximum at
+$V = -b/(2a)$. Use that point to draw both halves of the red isotherm.
+
+<img src="examples/tangent.svg" width="390" alt="A red isotherm touches the black line between points 1 and 2 at the point of maximum temperature.">
+
+<details>
+<summary>Show Python code</summary>
+
+```python
+import plotnik as pl
+
+v1, p1 = 1, 3
+v2, p2 = 4, 1
+a = (p1 - p2) / (v1 - v2)
+b = p1 - a * v1
+vm = -b / (2 * a)
+pm = a * vm + b
+
+with pl.Drawing() as d:
+    d.set_config(
+        xname='$V$', yname='$p$', xlim=(0, 5), ylim=(0, 4),
+        fontsize=24, zero_ofst=(0.2, 0.38),
+    )
+    line = pl.Linear().at(v1, p1).to(v2, p2).arrow(pos=0.3).dot('both').label(1, 2)
+    line.tox().xtick('$V_1$', '$V_2$')
+    line.toy().ytick('$p_1$', '$p_2$')
+    point = pl.State().at(vm, pm).dot()
+    point.tox().xtick(r'$V_\mathrm{m}$')
+    point.toy().ytick(r'$p_\mathrm{m}$')
+    for volume in (1.35, 4.65):
+        pl.Iso_t().at(vm, pm).to(volume, 'volume').lw(1.4).col('#EE3344')
+    d.grid(step=0.5, x_end=4.5, y_end=3.5, color='#dddddd')
+    d.show()
+```
+
+</details>
 
 ## Curves and points
 
-| Expression | Result |
+| To draw | Use |
 | --- | --- |
-| `Linear().at(1, 2).to(4, 5)` | A line segment. You can also pass a pair to `.to((4, 5))`. |
-| `Power(2).at(0, 0).to(3, 60)` | A curve $y = k x^2 + b$ through both points. Set a different exponent with `Power(n)`. |
-| `Iso_t().at(3, 9).to(6, 'volume')` | An isotherm with constant $pV$. |
-| `Adiabatic(gamma=7/5).at(3, 9).to(4, 'pressure')` | An adiabat with constant $pV^\gamma$. The default exponent is $5/3$. |
-| `Bezier(x=2, y=2).at(1, 1).to(3, 1)` | A quadratic Bézier curve with control point (2, 2). For a cubic curve, supply `x1, y1, x2, y2`. |
-| `State().at(2, 3).dot().label('A')` | A single point with a label. |
+| A line between two points | `pl.Linear().at(1, 2).to(4, 5)`. You can also pass a pair to `.to((4, 5))`. |
+| A power curve $y = k x^n + b$ | `pl.Power(2).at(0, 0).to(3, 60)`. Change the exponent with `pl.Power(n)`. |
+| A parabola through three points | `pl.Parabola().at(1, 1).vertex(3, 5).to(5, 1)`. |
+| An isotherm with constant $pV$ | `pl.Iso_t().at(3, 9).to(6, 'volume')`. |
+| An adiabat with constant $pV^\gamma$ | `pl.Adiabatic(gamma=7/5).at(3, 9).to(4, 'pressure')`. The default exponent is $5/3$. |
+| A quadratic Bézier curve | `pl.Bezier(x=2, y=2).at(1, 1).to(3, 1)`. For a cubic curve, supply `x1, y1, x2, y2`. |
+| A point with a label | `pl.State().at(2, 3).dot().label('A')`. |
 
-For `Iso_t` and `Adiabatic`, `.to(value)` sets the final pressure. Use
-`.to(value, 'volume')` to set the final volume. Read the resulting pair as
-`volume, pressure = process.end` immediately, even before rendering.
-For `Power(n)`, passing `.to(value, 'x')` or `.to(value, 'y')` assumes $b = 0$.
+For `pl.Iso_t` and `pl.Adiabatic`, give either the final volume with
+`.to(6, 'volume')` or the final pressure with `.to(4, 'pressure')`.
+The shorthand `.to(4)` sets the pressure. For `pl.Power(n)`, giving only
+one coordinate with `.to(6, 'x')` or `.to(4, 'y')` assumes $b = 0$.
 
-Inside a drawing, `d += process` is optional. You can mix Plotnik processes and
-Matplotlib commands such as `d.ax.plot(x, y)` and `d.ax.text(x, y, 'A')`.
+Read the coordinates of a curve with `curve.start` and `curve.end` as soon as
+you define it. For example, `volume, pressure = curve.end` gives you both
+coordinates even if you supplied only one. Use `curve.tangent_at_start()`
+or `curve.tangent_at_end()` to get a direction vector at either end.
+
+For a series of straight segments, `pl.interpolate_curve(x, y, num_points=100)`
+samples the path at equal distances in data coordinates. You can plot the
+result with `d.ax.plot()`, which gives you access to Matplotlib.
+
+### End tangents
+
+Use `curve.smooth_to(x, y)` to continue a curve smoothly, as in
+[example 7](#7-make-a-curve-level-off). The new Bézier segment inherits the
+line's colour, width, style and clipping. You can chain another `.smooth_to()`.
+
+| Argument | Direction at the endpoint |
+| --- | --- |
+| `tangent='horizontal'` | Horizontal, equivalent to `tangent=0`. The default for `.smooth_to()`. |
+| `tangent='vertical'` | Vertical, parallel to the y axis. |
+| `tangent=0.5` or `tangent=-2` | A finite integer or float gives the slope $dy/dx$ in data units. |
+
+To set the Bézier segment's style independently, use
+`pl.Bezier().connect(first, (5, 90), tangent='horizontal')`. When connecting
+to a point this way, specify the tangent. To join two existing curves, use
+`pl.Bezier().connect(first, second)`. Plotnik matches both tangents.
 
 ## Drawing options
 
-Pass these options to `d.set_config()`. Settings on an individual process take
-precedence over the drawing defaults.
+To give a whole set of graphs the same appearance, define your style once,
+for example `style = dict(fontsize=28, process_lw=3, dot_size=8)`. Reuse it
+in each drawing with `d.set_config(**style, xname='$V$', yname='$p$')`.
+Settings on an individual curve take precedence over the drawing defaults.
 
 | Option | Effect |
 | --- | --- |
@@ -89,425 +433,24 @@ precedence over the drawing defaults.
 | `process_lw=2.5`, `arrow_size=27`, `dot_size=10` | Set the line width, arrow size and marker size in points. Without `dot_size`, process dots are 8 pt and state dots are 6 pt. |
 | `arrows_all=True`, `dots_all=True` | Add arrows or both endpoint dots to visible processes. An explicit `.dot('end')` selects just the end. |
 
-For a square grid, use `d.grid(step_x=0.5, step_y=10, square=True)`. Plotnik
-sets the aspect ratio from the two steps. The optional `x_end` and `y_end`
-stop the grid before the axis tips. Set up the grid and ticks before the first
-`show()` or `save()`. In older scripts, replace the unused `axes_arrow_width`
-and `axes_arrow_length` options with `axes_arrow_scale` to resize axis arrows.
-
-## Examples
-### 1. V=const, adiabatic, isothermal
-This example illustrates the purpose behind the creation of the library.
-It is necessary to draw a cycle in pV-coordinates, consisting of an isochore,
-adiabat, and isotherm. The goal was to free the user from the need to perform
-calculations and to provide a simple interface for constructing such graphs.
-
-``` python
-from plotnik import *
-
-v1 = 3
-v2 = 9
-v3 = v1
-
-p1 = 9
-
-with Drawing() as d:
-    d.set_config(
-        xname='$V$',
-        yname='$p$',
-        zero_x=0.5,
-    )
-
-    A1 = Adiabatic().at(v1,p1).to(v2, 'volume').arrow().dot()
-    # Now you can access p2 like so: p2 = A1.end[1]
-    # A1.end returns coordinates (x,y) for the last point of A1 process
-
-    # Process T1 has no .at(), so it takes the last point from the previous
-    # process A1 as an initial point
-    T1 = Iso_t().to(v1, 'volume').arrow().dot().label(2, dy=0)
-    # Now you can access p3 like so: p3 = T1.end[1]
-
-    Linear().to(v1,p1).arrow().dot().label(3,1)
-
-    d.save('filename.svg')
-    d.show()
-```
-<img width="400" src="https://github.com/pozitron57/plotnik/assets/9392655/04720dfd-a606-4039-86be-5c3a46e6f1b1">
-
-### 2. Linear() and grid()
-``` python
-from plotnik import *
-
-u1 = 2
-u2 = 4
-
-v1 = 3
-v2 = 6
-
-with Drawing() as d:
-    d.set_config(
-        yname='$U$',
-        xname='$V$',
-        zero_x=0.4,
-        ylim=[0,6],
-        xlim=[0,8],
-    )
-
-    Linear().at(v1,u1).to(v2,u2).arrow().dot('both').label(1,2)
-    d.grid(y_end=5)
-    d.show()
-```
-<img width="400" src="https://github.com/pozitron57/plotnik/assets/9392655/673919fa-3dd1-4c92-997e-acf23d9e8c40">
-
-### 3. Carnot cycle in PV coordinates. Adiabatic(), Iso_t().
-``` python
-from plotnik import *
-
-p1 = 10
-v1 = 3
-v2 = 6
-v3 = 10
-
-with Drawing() as d:
-    d.set_config(
-        fontsize=30,
-        yname='$p$',
-        xname='$V$',
-        aspect=0.7,
-        xlim=[0,11],
-        center=[5.5, 4.5],
-    )
-
-    # Give the final volume and read the calculated pressure from T1.end.
-    T1 = Iso_t().at(v1, p1).to(v2, 'volume').dot('both').label(1,2)
-    p2 = T1.end[1]
-
-    A1 = Adiabatic().to(v3, 'volume')
-    p3 = A1.end[1]
-
-    # Intersect the adiabat through (v1, p1) and the isotherm through (v3, p3).
-    v4, p4 = common_pv(v1,p1, v3,p3)
-    Iso_t().to(v4, 'volume').dot('both').label(3,4)
-
-    Adiabatic().to(v1,'volume')
-    Power(15).at(v2, p2).to(v4,p4)
-
-    d.ax.text(4.75, 4.8, '$A_1$', fontsize=24)
-    d.ax.text(5.65, 3.9, '$A_2$', fontsize=24)
-
-    d.show()
-```
-<img width="400" src="https://github.com/pozitron57/plotnik/assets/9392655/cf1f0a52-f2e7-4e6a-9006-947515c56170">
-
-### 4. Cubic Bezier curve with dots on it
-``` python
-from plotnik import *
-
-with Drawing() as d:
-    d.set_config(yname=r'$x$',
-                 xname=r'$t$',
-                 xlim=[0,12],
-                 center_x=5,
-                 )
-
-    B = Bezier(x1=5,y1=15, x2=6.8,y2=-4).at(1,7).to(11,3).lw(2.4)
-
-    # B.get_point(index) returns a tuple (x, y).
-    # Use an asterisk to unpack this tuple into x and y.
-    # The 100 samples have indices 0 through 99, including both endpoints.
-    State().at(*B.get_point( 4)).dot().label('A')
-    State().at(*B.get_point(18)).dot().label('B', dx=0)
-    State().at(*B.get_point(48)).dot().label('C')
-    State().at(*B.get_point(91)).dot().label('D')
-
-    d.show()
-```
-<img width="400" src="https://github.com/pozitron57/plotnik/assets/9392655/b08c31dd-6b02-460d-ae2b-830bc6cfa392">
-
-### 5. A shifted inverse square root with `Power(-0.5)`
-```python
-from plotnik import *
-
-x1 = 3
-y1 = 2
-
-x2 = 2*x1
-y2 = y1
-
-x3 = x1
-y3 = 3*y1
-
-with Drawing() as d:
-    d.set_config(
-        fontsize=31,
-        yname='$p$',
-        xname=r'$\rho$',
-        xlim=[0,7.5],
-        ylim=[0,7.5],
-        zero_x=0.4, # add zero as a xtick label shifted to x=-0.4
-        )
-
-    Linear().at(x1, y1).to(x2,y2).arrow().dot().tox().label(1,2, dy=-0.65)
-    Power(power=-0.5).at(x2, y2).to(x3, y3).arrow().label('',3)
-    Linear().to(x1,y1).arrow().dot('both').toy()
-
-    d.ax.set_yticks([y1, y3], ['$p_0$', '$3p_0$'])
-    d.ax.set_xticks([x1, x2], [r'$\rho_0$', r'$2\rho_0$'])
-
-    d.show()
-```
-<img width="400" src="https://github.com/pozitron57/plotnik/assets/9392655/d59e376e-0ef6-4f9e-a02a-cda4878efd36">
-
-### 6. Two Adiabatic() & two Linear()
-``` python
-from plotnik import *
-
-v1  = 2
-v2  = 5
-p12 = 8
-p34 = 3
-
-with Drawing() as d:
-    d.set_config(
-         yname='$p$',
-         xname='$V$',
-         zero_x=0.5,
-         fontsize=28,
-         ylim=[0,10.7],
-         axes_arrow_scale=0.7,
-         center_x=4,
-     )
-
-    a=22
-    Linear().at(v1,p12).to(v2,p12).dot('both').arrow(size=a,pos=0.61).label(1,2)
-    Q1 = Adiabatic().at(v1,p12).to(p34, 'pressure').arrow(size=a,reverse=True)
-    Q2 = Adiabatic().at(v2,p12).to(p34, 'pressure').arrow(size=a)
-    v3 = Q1.end[0]
-    v4 = Q2.end[0]
-    Linear().at(v4,p34).to(v3,p34).dot('both').arrow(size=a).label(3,4, dy=-0.8)
-
-    d.show()
-```
-<img width="400" src="https://github.com/pozitron57/plotnik/assets/9392655/bcaacd65-30f0-411d-96f7-f1f0989c0fa1">
-
-### 7. A smooth finish with `.smooth_to()` and `Bezier().connect()`
-
-Draw a parabola from (0, 0) to (3, 60). Continue with the same tangent,
-then level off at (5, 90). The last point and its tangent determine the
-continuation, so there is no need to calculate a control point or draw a
-hidden line.
-
-```python
-from plotnik import Drawing, Power
-
-with Drawing() as d:
-    d.set_config(
-        xname=r'$T,\,10^3$ К', yname=r'$\alpha$, %',
-        xlim=(0, 6.5), ylim=(0, 105),
-        xticks=[2, 4], yticks=[40, 80],
-        zero_x=0.3, process_lw=3,
-    )
-    d.grid(step_x=0.5, step_y=10, x_end=5, y_end=90, square=True)
-    Power(2).at(0, 0).to(3, 60).smooth_to(5, 90)
-    d.show()
-```
-<img width="500" src="examples/smooth.svg" alt="The curve rises through (3, 60) and becomes horizontal at (5, 90).">
-
-`.smooth_to()` returns a Bézier segment that inherits the previous line's
-width, colour, style and clipping. You can chain another `.smooth_to()` or
-read its coordinates before displaying the drawing.
-
-#### End tangents
-
-| Argument | Direction at the endpoint |
-| --- | --- |
-| `tangent='horizontal'` | Horizontal, equivalent to `tangent=0`. The default for `.smooth_to()`. |
-| `tangent='vertical'` | Vertical, parallel to the y axis. |
-| `tangent=0.5` or `tangent=-2` | Any finite integer or float gives the slope $dy/dx$ in data units. |
-
-When connecting to a point, specify the tangent explicitly, as in
-`Bezier().connect(first, (5, 90), tangent='horizontal')`. When joining two
-processes, use `Bezier().connect(first, second)` without `tangent`. Plotnik
-matches the end of `first` to the start of `second` using their own tangents.
-
-### 8. Bezier().get_coordinates()
-When plotting a complex curve as two separate processes (thus requiring two calls to `ax.plot()`),
-using a large linewidth may result in poor connections between the segments.
-To resolve this, you can use `Bezier()` to calculate the coordinates without plotting them.
-Then, append these coordinates to the other process.
-Matplotlib will seamlessly join these segments when plotting them in a single `ax.plot()` call.
-
-``` python
-from plotnik import *
-
-with Drawing() as d:
-    d.set_config(
-        yname=r'$V_{\rm погр},\rm{см}^3$',
-        xname=r'$\rho,\rm{г}/\rm{см}^3$',
-        ylim=[0,12],
-        xlim=[0,4.8],
-        aspect=1/4,
-        fontsize=18,
-        )
-
-    B1 = Bezier(x=1.8,y=2.8).at(1, 10).to(4, 2.5).hide()
-    x,y = B1.get_coordinates()
-    # Append straight line to x,y
-    x = np.append([0,1],x)
-    y = np.append([10,10],y)
-
-    d.ax.plot(x, y, lw=2.5, color='k')
-
-    d.ax.tick_params(length=0)
-    d.ax.set_yticks(np.arange(1,11,1))
-    d.ax.set_xticks(np.arange(0.5,4.5,0.5),
-                    ['0,5','1,0','1,5','2,0','2,5','3,0','3,5','4,0'])
-    d.grid(step_x=0.25, step_y=1, y_end=10, x_end=4)
-
-    d.show()
-```
-<img width="500" src="https://github.com/pozitron57/plotnik/assets/9392655/2ea4db27-f302-46bf-8e78-2f568297990e">
-
-### 9. Power()
-``` python
-from plotnik import *
-
-v1 = 8
-u1 = 6
-v2 = 3.5
-
-with Drawing() as d:
-    d.set_config(
-        fontsize=31,
-        yname='$U$', 
-        xname='$V$',
-        ylim=[0,7.4],
-        center=[10,0],
-    )
-
-    P1 = Power().at(v1, u1).to(v2, 'x').arrow().label(1,2).dot('both').tox().toy()
-    y2 = P1.end[1]
-
-    Power().to(0, 0).ls('--')
-
-    d.ax.set_xticks([v1, v2], ['$V_1$', '$V_2$'])
-    d.ax.set_yticks([u1, y2], ['$U_1$', '$U_2$'])
-
-    d.show()
-```
-<img width="400" src="https://github.com/pozitron57/plotnik/assets/9392655/6f3aa682-4f9e-4b08-b426-9cba5448a094">
-
-### 10. Arrows and labels positioning
-``` python
-from plotnik import *
-
-v1 = 2
-v2 = v1
-v3 = 6
-v4 = v3
-
-t1 = 4
-t2 = 2
-t3 = 6
-t4 = 8
-
-with Drawing() as d:
-    d.set_config(
-        yname='$V$',
-        lw=3.2,
-        xname='$T$',
-        ylim=[0,7],
-        xlim=[0,10],
-        zero_x=0.5,
-        axes_arrow_scale=1.5,
-    )
-
-    Linear().at(t1, v1).to(t2, v2).arrow().dot('both').tox()\
-       .label(1,2, start_ofst=[0.5,0.2], end_ofst=[-0.8, 0.2])
-    Linear().to(t3, v3).arrow().tozero('start')
-    Linear().to(t4, v4).arrow(pos=0.7).tox().dot('both')\
-       .label(3,4, start_dx=-0.5)
-
-    d.ax.set_xticks([2,4,6,8], ['$T_0$','$2T_0$','$3T_0$','$4T_0$'])
-
-    d.show()
-```
-<img width="400" src="https://github.com/pozitron57/plotnik/assets/9392655/4811a843-8bc3-48b1-947f-01900578dd3d">
-
-### 11. Customize grid()
-``` python
-from plotnik import *
-
-B = [0, 0.2, 0]
-t = [0, 2,   4]
-
-with Drawing() as d:
-    d.set_config(yname='$B,$Тл', xname='$t,$с',
-                 xlim=[0,6.3],
-                 xname_x=5,
-                 yname_y=0.26,
-                 ylim=[0,0.27],
-                 zero_x=0.3,
-                 axes_arrow_scale=1.5,
-                 aspect=20,
-                 )
-
-    d.ax.plot(t,B,'k-', lw=2.5)
-
-    d.ax.set_yticks([0.1,0.2], ['0,1','0,2'])
-    d.ax.set_xticks([1,2,3,4])
-
-    d.grid(step_x=1, step_y=0.05, x_end=4.2, y_end=0.21, lw=2, color='#333333')
-
-    d.show()
-```
-<img width="400" src="https://github.com/pozitron57/plotnik/assets/9392655/6d77acc6-2835-4116-8c9a-dc019ee9b72a">
-
-### 12. Tangent red isotherm
-``` python
-from plotnik import *
-
-p1=3
-v1=1
-p2=1
-v2=4
-a = (p1-p2) / (v1-v2)
-b = p1 - a*v1
-vm = -b/(2*a)
-pm = a*vm + b
-
-with Drawing() as d:
-    d.set_config(
-        fontsize=24,
-        yname='$p$',
-        xname='$V$',
-        xlim=[0,5],
-        ylim=[0,4],
-        zero_ofst=[0.2, 0.38],
-    )
-
-    Linear().at(v1,p1).to(v2,p2).arrow(pos=0.3).dot('both').label(1,2).toy().tox()
-    State().at(vm,pm).dot().tox().toy()
-    Iso_t().at(vm,pm).to(v1*1.35,'volume').lw(1.4).col('#EE3344')
-    Iso_t().at(vm,pm).to(v2*1.16,'volume').lw(1.4).col('#EE3344')
-
-    d.ax.set_yticks([p1, p2, pm], ['$p_1$', '$p_2$', r'$p_\text{м}$'])
-    d.ax.set_xticks([v1, v2, vm], ['$V_1$', '$V_2$', r'$V\!_\text{м}$'])
-
-    d.grid(step=.5, y_end=3.5, x_end=4.5, color='#dddddd')
-
-    d.show()
-```
-<img width=450 src=https://github.com/pozitron57/plotnik/assets/9392655/169d68fa-bcef-417d-ba43-a009e3cb907d>
+Use `d.grid(step=1)` for a unit grid. For different steps, try
+`d.grid(step_x=0.5, step_y=10, square=True)` to keep the cells square.
+Set `x_end` and `y_end` to stop the grid before the axis tips.
+
+### Export
+
+Use `d.save('graph.svg')` for a scalable drawing, `d.save('graph.pdf')`
+for a PDF or `d.save('graph.png', dpi=300)` for a high-resolution image.
+You can pass a `pathlib.Path` and save several formats from one drawing.
+To trim extra space around an SVG, `d.save('graph.svg', crop=True)` uses Inkscape.
 
 ## Process options
 
 - `.arrow()` centres the arrowhead halfway along the curve as drawn, accounting
   for unequal axis scales. `pos` ranges from 0 to 1 inclusive. Use
   `.arrow(pos=0.7, size=22, reverse=True)` to change position, size and
-  direction. `filled=False` draws an open arrow. The previous default was
-  `pos=0.54` and used distances in data coordinates.
-- `.dot()` marks the end. Use `.dot('start')` or `.dot('both')` for other
+  direction. `filled=False` draws an open arrow.
+- `.dot()` marks the end of a curve. Use `.dot('start')` or `.dot('both')` for other
   positions. `size`, `color`, `zorder` and
   [Matplotlib markers](https://matplotlib.org/stable/api/markers_api.html)
   such as `marker='s'` control the appearance.
@@ -515,8 +458,7 @@ with Drawing() as d:
   start. `dx`, `dy`, `start_ofst` and `end_ofst` let you adjust positions.
 - `.xtick()` and `.ytick()` label the endpoint coordinates. Use
   `.xtick('A', 'B')` for named ticks or `.ytick(which='end')` for just one.
-  These merge with `d.add_xticks(...)` and `d.add_yticks(...)` on the same
-  Matplotlib axes. Adding another label at the same coordinate replaces it.
+  You can add more ticks with `d.add_xticks([1, 2])` or `d.add_yticks([3, 4])`.
 - `.tox()`, `.toy()` and `.tozero()` draw dashed guides to the horizontal
   axis, vertical axis and origin, respectively. Use `.tox('end', ls='-')`
   for a solid guide from the end only.
@@ -525,6 +467,16 @@ with Drawing() as d:
 - Curves are clipped to the configured limits. Strokes along a boundary keep
   their full width. Use `.clip(False)` to extend a curve beyond the limits.
   Endpoint markers remain whole by default. Use `.dot(clip_on=True)` to clip them.
+
+## Fonts
+
+Install STIX Two Text and STIX Two Math to match the examples. For a velocity
+axis, write `xname='v, м/с'` or `xname='$v_x$, м/с'`. Plotnik uses the
+mathematical italic 𝑣 for velocity. Use `r'$\mathrm{v}$'` for an upright v.
+
+For Computer Modern Roman, use `d.set_config(font='serif')`. This requires
+LaTeX with Russian language support. Install the `stix2-type1` package if
+you want the same velocity glyph in LaTeX.
 
 ## Tests
 
@@ -541,3 +493,8 @@ MPLBACKEND=Agg python3 -m unittest discover -s plotnik -t .
   for an entire drawing, including ticks, labels and guides.
 - Prevent overlaps among point labels, tick labels and arrowheads automatically,
   especially for short processes and crowded axes.
+
+## Acknowledgements
+
+The syntax takes inspiration from [SchemDraw](https://github.com/cdelker/schemdraw).
+Much of the original implementation was written with ChatGPT.
