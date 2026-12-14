@@ -397,6 +397,16 @@ class Iso_t(Process):
         self.end = V2, p2
         return self
 
+    def to_adiabat(self, through, *, gamma=5/3):
+        """End this isotherm at the adiabat through a given (volume, pressure) point."""
+        if self.start is None:
+            raise ValueError("Set the isotherm's start with .at() or a previous curve.")
+        if gamma == 1:
+            raise ValueError("For gamma=1 the isotherm and adiabat have no unique intersection.")
+        volume, pressure = through
+        self.end = common_pv(volume, pressure, *self.start, gamma=gamma)
+        return self
+
 class Power(Process):
     def __init__(self, power=2, drawing=None):
         super().__init__()
@@ -715,8 +725,8 @@ class Parabola(Process):
         #return (p1 * V1 ** process.gamma) / V2 ** process.gamma
     #return None
 
-# Find intersection adiabatic and iso_t using (v1,p1) and (v3,p3)
 def common_pv(v1, p1, v3, p3, gamma=5/3):
+    """Intersect the adiabat through (v1, p1) with the isotherm through (v3, p3)."""
     v2 = v1**(gamma/(gamma-1)) * (p1 / (p3 * v3))**(1/(gamma-1))
     p2 = p3*v3/v2
     return v2,p2

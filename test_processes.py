@@ -5,10 +5,34 @@ import matplotlib
 from matplotlib.patches import FancyArrowPatch
 import numpy as np
 
-from . import Bezier, Drawing, Linear, Power, State, interpolate_curve
+from . import Adiabatic, Bezier, Drawing, Iso_t, Linear, Power, State, interpolate_curve
 
 
 class ProcessTest(unittest.TestCase):
+    def test_isotherm_closes_carnot_cycle(self):
+        with matplotlib.rc_context(), Drawing() as d:
+            d.set_config()
+            hot = Iso_t().at(3, 10).to(6, 'volume')
+            expansion = Adiabatic().to(10, 'volume')
+            cold = Iso_t().to_adiabat(through=hot.start).label(3, 4)
+            compression = Adiabatic().to(3, 'volume')
+
+            self.assertEqual(cold.start, expansion.end)
+            self.assertAlmostEqual(cold.end[0], 5)
+            self.assertAlmostEqual(np.prod(cold.start), np.prod(cold.end))
+            self.assertEqual(compression.start, cold.end)
+            np.testing.assert_allclose(compression.end, hot.start)
+
+    def test_isotherm_to_adiabat_with_custom_gamma(self):
+        curve = Iso_t().at(3, 4).to_adiabat(through=(1, 24), gamma=1.5)
+        np.testing.assert_allclose(curve.end, (4, 3))
+
+    def test_isotherm_to_adiabat_requires_a_unique_intersection(self):
+        with self.assertRaisesRegex(ValueError, 'start'):
+            Iso_t().to_adiabat(through=(1, 2))
+        with self.assertRaisesRegex(ValueError, 'gamma'):
+            Iso_t().at(2, 1).to_adiabat(through=(1, 2), gamma=1)
+
     def test_interpolation_by_distance(self):
         x, y = interpolate_curve([1, 1, 1, 5], [2, 2, 4, 4], num_points=4)
         np.testing.assert_allclose(x, [1, 1, 3, 5])

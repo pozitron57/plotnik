@@ -8,13 +8,13 @@ style, with as little Python code and manual calculation as possible.
 <img src="examples/cycle.svg" width="300" alt="Pressure versus volume. The gas expands from 1 to 2, returns to its initial volume at 3 and heats up at constant volume back to 1.">
 
 ```python
-import plotnik as pl
+from plotnik import Adiabatic, Drawing, Iso_t, Linear
 
-with pl.Drawing() as d:
+with Drawing() as d:
     d.set_config(xname='$V$', yname='$p$', arrows_all=True, dots_all=True)
-    pl.Adiabatic().at(3, 9).to(8, 'volume').label(1)
-    pl.Iso_t().to(3, 'volume').label(2)
-    pl.Linear().to(3, 9).label(3)
+    Adiabatic().at(3, 9).to(8, 'volume').label(1)
+    Iso_t().to(3, 'volume').label(2)
+    Linear().to(3, 9).label(3)
     d.show()
 ```
 
@@ -42,7 +42,7 @@ the examples, install [STIX Two Text and STIX Two Math](#fonts).
 
 ### Make your own graph
 
-1. Inside `with pl.Drawing() as d:`, call [`d.set_config()`](#drawing-options)
+1. Inside `with Drawing() as d:`, call [`d.set_config()`](#drawing-options)
    once to create the axes and choose their labels and limits.
 2. Pick a [curve](#curves-and-points). Give its starting point with `.at(x, y)`
    and its destination with `.to(...)`. Each new curve starts where the previous
@@ -53,9 +53,9 @@ the examples, install [STIX Two Text and STIX Two Math](#fonts).
 4. Use `d.show()` for a preview or `d.save('cycle.svg')` to
    [export the drawing](#export) directly.
 
-The examples use `import plotnik as pl` for brevity. With `import plotnik`,
-write `plotnik.Drawing()` and `plotnik.Linear()`. To keep `Drawing()` and
-`Linear()` without a prefix, use `from plotnik import Drawing, Linear`.
+The first example imports the four classes it uses. The examples below use
+`import plotnik as pl`, so `Drawing()` becomes `pl.Drawing()` and `Linear()`
+becomes `pl.Linear()`. With `import plotnik`, use the full name `plotnik.Drawing()`.
 
 ## Examples
 
@@ -86,10 +86,12 @@ with pl.Drawing() as d:
 
 ### 3. Close a Carnot cycle
 
-Given the first three states, `pl.common_pv()` finds the fourth where an
-adiabat through point 1 meets an isotherm through point 3.
+Draw the hot isotherm from 1 to 2 and the adiabatic expansion from 2 to 3.
+Starting at 3, `.to_adiabat(through=hot.start)` follows the cold isotherm
+until it meets the adiabat through 1. Plotnik finds point 4 for you.
+The final adiabatic compression brings the gas back to 1.
 
-<img src="examples/carnot.svg" width="390" alt="Two isotherms and two adiabats form a cycle. A curve between states 2 and 4 divides the area into two parts.">
+<img src="examples/carnot.svg" width="390" alt="Carnot cycle with isotherms from 1 to 2 and 3 to 4, joined by adiabats from 2 to 3 and 4 to 1.">
 
 <details>
 <summary>Show Python code</summary>
@@ -98,22 +100,15 @@ adiabat through point 1 meets an isotherm through point 3.
 import plotnik as pl
 
 with pl.Drawing() as d:
-    d.set_config(
-        xname='$V$', yname='$p$', xlim=(0, 11), aspect=0.7,
-        fontsize=30, center=(5.5, 4.5), dots_all=True,
-    )
+    d.set_config(xname='$V$', yname='$p$', dots_all=True, aspect=0.7, center_y=4.5)
     hot = pl.Iso_t().at(3, 10).to(6, 'volume').label(1, 2)
-    expansion = pl.Adiabatic().to(10, 'volume')
-    v4, p4 = pl.common_pv(*hot.start, *expansion.end)
-    pl.Iso_t().to(v4, 'volume').label(3, 4)
+    pl.Adiabatic().to(10, 'volume')
+    pl.Iso_t().to_adiabat(through=hot.start).label(3, 4)
     pl.Adiabatic().to(3, 'volume')
-
-    # Divide the cycle into two regions.
-    pl.Power(15).at(*hot.end).to(v4, p4)
-    d.ax.text(4.75, 4.8, '$A_1$', fontsize=24)
-    d.ax.text(5.65, 3.9, '$A_2$', fontsize=24)
     d.show()
 ```
+
+[Run this example](examples/carnot.py) with `python3 -m plotnik.examples.carnot`.
 
 </details>
 
@@ -386,8 +381,14 @@ with pl.Drawing() as d:
 
 For `pl.Iso_t` and `pl.Adiabatic`, give either the final volume with
 `.to(6, 'volume')` or the final pressure with `.to(4, 'pressure')`.
-The shorthand `.to(4)` sets the pressure. For `pl.Power(n)`, giving only
-one coordinate with `.to(6, 'x')` or `.to(4, 'y')` assumes $b = 0$.
+The shorthand `.to(4)` sets the pressure.
+
+To end an isotherm at an adiabat, use `.to_adiabat(through=(3, 10))`.
+The pair gives a point on the adiabat, as in the [Carnot cycle](#3-close-a-carnot-cycle).
+For a different gas, use the same `gamma` in `.to_adiabat()` and `pl.Adiabatic()`.
+
+For `pl.Power(n)`, giving only one coordinate with `.to(6, 'x')` or
+`.to(4, 'y')` assumes $b = 0$.
 
 Read the coordinates of a curve with `curve.start` and `curve.end` as soon as
 you define it. For example, `volume, pressure = curve.end` gives you both
